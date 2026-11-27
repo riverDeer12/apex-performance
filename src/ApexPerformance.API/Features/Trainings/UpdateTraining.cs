@@ -78,10 +78,14 @@ public class UpdateTrainingEndpoint : Endpoint<UpdateTrainingRequest, TrainingRe
         if (request.SessionId is { } sessionId)
             training.SessionId = sessionId == Guid.Empty ? null : sessionId;
 
-        if (training.IsCompleted != request.IsCompleted)
+        // An ended training is completed ("End" completes it): a form opened before the end,
+        // or its autosave, still sends "not completed" and must not undo it.
+        var isCompleted = request.IsCompleted || training.EndedAt is not null;
+
+        if (training.IsCompleted != isCompleted)
         {
-            training.IsCompleted = request.IsCompleted;
-            training.CompletedAt = request.IsCompleted ? DateTimeOffset.UtcNow : null;
+            training.IsCompleted = isCompleted;
+            training.CompletedAt = isCompleted ? training.EndedAt ?? DateTimeOffset.UtcNow : null;
         }
 
         // Exercises are replaced, their order comes from the request.
