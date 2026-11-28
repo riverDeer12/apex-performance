@@ -12,6 +12,9 @@ public static class PushNotificationTypes
     public const string ClientGoal = "client_goal";
     public const string MonthlyReview = "monthly_review";
     public const string MonthlyReviewReminder = "monthly_review_reminder";
+    // To the client with the low credits / no credits email. Data also has
+    // "credits" ("1" or "0"); the apps open the client's package.
+    public const string PackageReminder = "package_reminder";
     // Data also has "trainingId" of the training to open.
     public const string Training = "training";
     // To the coach who started a training still running after an hour, with

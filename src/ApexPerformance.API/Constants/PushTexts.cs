@@ -106,6 +106,30 @@ public static class PushTexts
         new("Obiettivo e piano", "Il tuo coach ha aggiornato il tuo obiettivo e piano."),
         new("Ziel und Plan", "Dein Coach hat dein Ziel und deinen Plan aktualisiert."));
 
+    /// <summary>
+    /// To the client, with the low credits email (1 training left in the
+    /// package) or the no credits email (<paramref name="credits"/> 0).
+    /// </summary>
+    public static PushText PackageReminder(string language, int credits) => credits > 0
+        ? Pick(language,
+            new("Paket uskoro istječe",
+                "Ostao ti je još 1 trening u paketu. Obnovi paket na vrijeme da ne bude prekida."),
+            new("Package running out",
+                "You have 1 training left in your package. Renew it soon to avoid any interruption."),
+            new("Pacchetto in esaurimento",
+                "Ti resta 1 allenamento nel pacchetto. Rinnovalo presto per evitare interruzioni."),
+            new("Paket läuft bald ab",
+                "Du hast noch 1 Training in deinem Paket. Verlängere es bald, damit es keine Unterbrechung gibt."))
+        : Pick(language,
+            new("Paket je istekao",
+                "Nemaš više treninga u paketu. Obnovi paket da ne bude prekida."),
+            new("Package used up",
+                "You have no trainings left in your package. Renew it to avoid any interruption."),
+            new("Pacchetto esaurito",
+                "Non ti restano allenamenti nel pacchetto. Rinnovalo per evitare interruzioni."),
+            new("Paket aufgebraucht",
+                "Du hast keine Trainings mehr in deinem Paket. Verlängere es, damit es keine Unterbrechung gibt."));
+
     public static PushText MonthlyReviewReminder(string language, int count) => Pick(language,
         new("Mjesečni reviewi", $"Klijenata bez mjesečnog reviewa: {count}. Napiši ih prije 1. u mjesecu."),
         new("Monthly reviews", $"{count} client(s) still have no monthly review. Write it before the 1st."),

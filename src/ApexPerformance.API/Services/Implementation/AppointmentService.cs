@@ -1,4 +1,5 @@
-﻿using ApexPerformance.API.Constants;
+﻿using ApexPerformance.API.BackgroundJobs;
+using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Database.Entities.Catalog;
@@ -100,6 +101,8 @@ public class AppointmentService : IAppointmentService
             allClientsHaveValidCredits = false;
             
             _emailService.SendNoCreditsEmail(client);
+            // The email goes out on every booking without credits, the push only once.
+            PackageReminderJob.Enqueue(client.UserId, client.Credits, onlyIfNew: true);
         }
 
         return allClientsHaveValidCredits;

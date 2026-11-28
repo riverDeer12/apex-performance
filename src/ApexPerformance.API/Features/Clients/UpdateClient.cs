@@ -1,4 +1,5 @@
-﻿using ApexPerformance.API.Constants;
+﻿using ApexPerformance.API.BackgroundJobs;
+using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Services;
@@ -68,6 +69,7 @@ public class UpdateClientEndpoint : Endpoint<UpdateClientRequest, UpdateClientRe
         client.LastName = request.LastName;
         client.Email = request.Email;
         client.Phone = request.Phone?.Trim() ?? string.Empty;
+        var creditsChanged = client.Credits != request.Credits;
         client.Credits = request.Credits;
         client.Plan = request.Plan ?? client.Plan;
 
@@ -90,6 +92,10 @@ public class UpdateClientEndpoint : Endpoint<UpdateClientRequest, UpdateClientRe
         await _clientService.UpdateClientCoaches(client, request.Coaches, cancellationToken);
 
         BackgroundJob.Enqueue(() => SendAlertEmails(client.Id));
+
+        // The emails go out on every save, the push only when the coach changed the credits.
+        if (creditsChanged && client.Credits is 0 or 1)
+            PackageReminderJob.Enqueue(client.UserId, client.Credits);
 
         await SendAsync(new(client.Id, client.FirstName, client.LastName, client.Email, client.Phone, client.Credits,
                     client.Plan),

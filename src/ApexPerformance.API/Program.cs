@@ -93,6 +93,7 @@ builder.Services.AddScoped<MonthlyReviewReminderJob>();
 builder.Services.AddScoped<ErrorAlertJob>();
 builder.Services.AddScoped<ShopOrderSyncJob>();
 builder.Services.AddScoped<TrainingNotificationJob>();
+builder.Services.AddScoped<PackageReminderJob>();
 builder.Services.AddScoped<PriceListJob>();
 
 builder.Host.UseSerilog((context, config)

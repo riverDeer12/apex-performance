@@ -1,3 +1,4 @@
+using ApexPerformance.API.BackgroundJobs;
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
@@ -35,12 +36,17 @@ public class ClientService : IClientService
 
     public async Task RemoveClientsCredits(List<Client> clients, int amount, CancellationToken cancellationToken)
     {
+        var lowCreditsUserIds = new List<Guid>();
+
         foreach (var client in clients)
         {
             client.Credits -= amount;
             
-            if(client.Credits == 1)
+            if (client.Credits == 1)
+            {
                 _emailService.SendLowCreditsAlertEmail(client);
+                lowCreditsUserIds.Add(client.UserId);
+            }
         }
 
         _context.Clients.UpdateRange(clients);
@@ -49,6 +55,10 @@ public class ClientService : IClientService
 
         if (result == 0)
             throw new Exception(ErrorCodes.SavingError);
+
+        // The same reminder as the email as a push, once the credits are saved.
+        foreach (var userId in lowCreditsUserIds.Distinct())
+            PackageReminderJob.Enqueue(userId, 1);
     }
 
     public async Task<List<Client>> GetClientsByAppointmentId(Guid appointmentId, CancellationToken cancellationToken)
