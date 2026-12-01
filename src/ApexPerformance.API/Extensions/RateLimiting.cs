@@ -21,6 +21,7 @@ public static class RateLimiting
     public const string ShopPromoCheck = "shop-promo-check";
     public const string ShopVisits = "shop-visits";
     public const string ShopContact = "shop-contact";
+    public const string Inquiries = "inquiries";
 
     private const string RegistrationPath = "/api/users/register";
 
@@ -60,6 +61,10 @@ public static class RateLimiting
 
             // Every message of the contact form sends an email to the shop.
             options.AddPolicy(ShopContact, context =>
+                FixedWindowPerIp(context, permits: 5, window: TimeSpan.FromHours(1)));
+
+            // Every inquiry from the landing page sends an email to the studio.
+            options.AddPolicy(Inquiries, context =>
                 FixedWindowPerIp(context, permits: 5, window: TimeSpan.FromHours(1)));
 
             // Many addresses (a botnet) can't flood registration either.

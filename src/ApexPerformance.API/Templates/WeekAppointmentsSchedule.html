@@ -2,162 +2,84 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <meta name="supported-color-schemes" content="light">
-
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Next Week Schedule</title>
+    <title>Next week appointments</title>
+    <!-- Apex Performance email design: the app's colors and fonts (Michroma, Lato); clients
+         without web fonts fall back to Arial. Inline styles, as many clients drop <style>. -->
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&amp;display=swap" rel="stylesheet">
     <style>
-        body {
-            background-color: #11111142;
-            color: #fff;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            margin: 0;
-            padding: 0;
+        @font-face {
+            font-family: "Michroma";
+            src: url("https://apex-performance.fit/assets/fonts/michroma/michroma-latin-ext-400-normal.woff2") format("woff2");
+            unicode-range: U+0100-024F, U+1E00-1EFF;
         }
-
-        button {
-            background-color: #0074D9;
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            font-size: 14px;
-            font-family: Arial, sans-serif;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: background-color 0.2s ease-in-out;
+        @font-face {
+            font-family: "Michroma";
+            src: url("https://apex-performance.fit/assets/fonts/michroma/michroma-latin-400-normal.woff2") format("woff2");
+            unicode-range: U+0000-00FF, U+2000-206F, U+20AC;
         }
-
-        button:hover {
-            background-color: #0090dd;
+        /* Text the code puts into the templates (summaries, descriptions). */
+        .content p { margin: 0 0 14px; }
+        .content span { font-weight: 700; color: #0a1440; }
+        a { color: #0034c4; }
+        @media (max-width: 620px) {
+            .card { border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
+            .pad { padding-left: 22px !important; padding-right: 22px !important; }
         }
-
-        button:focus {
-            outline: none;
-            box-shadow: 0 0 0 3px rgba(0, 170, 255, 0.4);
-        }
-
-        .container {
-            max-width: 600px;
-            margin: 40px auto;
-            background-color: #1a1a1a;
-            border-radius: 8px;
-            overflow: hidden;
-            box-shadow: 0 0 10px rgba(0, 0, 0, 0.7);
-        }
-
-        .header {
-            background-color: #ffffff;
-            text-align: center;
-            padding: 20px;
-        }
-
-        .header img {
-            max-width: 100px;
-        }
-
-        .content {
-            padding: 30px;
-        }
-
-        .content h2 {
-            color: #0074D9;
-            margin-bottom: 10px;
-        }
-
-        .content p {
-            color: #ccc;
-            line-height: 1.6;
-        }
-
-        .credentials {
-            background-color: #222;
-            border: 1px solid #0074D9;
-            border-radius: 6px;
-            padding: 20px;
-            margin-top: 20px;
-            color: #fff;
-        }
-
-        .credentials p {
-            margin: 10px 0;
-            font-size: 15px;
-        }
-
-        .footer {
-            background-color: #000;
-            color: #666;
-            font-size: 12px;
-            text-align: center;
-            padding: 15px;
-        }
-
-        /* ---- DARK MODE OVERRIDES (keep header white) ---- */
-        /* Apple Mail / iOS Mail toggles: re-assert white header */
-        @media (prefers-color-scheme: dark) {
-            .header-lock {
-                background: #ffffff !important;
-            }
-
-            .header-lock * {
-                color: #000000 !important;
-            }
-
-            .header-lock img {
-                mix-blend-mode: normal !important;
-            }
-        }
-
-        /* Outlook.com / OWA adds data-ogsc in dark mode */
-        [data-ogsc] .header-lock {
-            background: #ffffff !important;
-        }
-
-        [data-ogsc] .header-lock * {
-            color: #000000 !important;
-        }
-
-        /* Gmail mobile dark mode needs higher specificity; body gets "gmail-body" */
-        u + .gmail-body .header-lock {
-            background: #ffffff !important;
-        }
-
-        u + .gmail-body .header-lock * {
-            color: #000000 !important;
-        }
-
     </style>
 </head>
-<body>
-<div class="container">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-           class="header-lock"
-           bgcolor="#ffffff"
-           style="background:#ffffff;">
-        <tr>
-            <td align="center" style="padding:20px;background:#ffffff;">
-                <!--[if mso]>
-                <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word"
-                             href="#" arcsize="0%" stroke="f" fillcolor="#ffffff"
-                             style="width:600pt;height:auto;">
-                    <w:anchorlock/>
-                    <center style="width:100%;height:100%;">
-                <![endif]-->
-                <img src="https://apex-performance.fit/assets/images/logo_light_theme.png" width="100"
-                     alt="Company Logo"
-                     style="display:block;max-width:100px;height:auto;border:0;outline:0;text-decoration:none;">
-                <!--[if mso]></center></v:roundrect><![endif]-->
-            </td>
-        </tr>
-    </table>
-    <div class="content">
-        <h2>Hi, {{Username}}</h2>
-        <p>You can find your next week appointments below:</p>
-        <p>{{Schedule}}</p>
-    </div>
-    <div class="footer">
-        &copy; Apex Performance. All rights reserved.
-    </div>
-</div>
+<body style="margin:0;padding:0;background:#f2f1ee;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f2f1ee"
+       style="background:#f2f1ee;">
+    <tr>
+        <td align="center" style="padding:32px 12px;">
+            <table role="presentation" class="card" width="600" cellpadding="0" cellspacing="0" border="0"
+                   bgcolor="#ffffff"
+                   style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e4e3df;border-radius:20px;overflow:hidden;">
+                <tr>
+                    <td style="height:6px;background:#0034c4;font-size:0;line-height:0;" bgcolor="#0034c4">&nbsp;</td>
+                </tr>
+                <tr>
+                    <td class="pad" style="padding:26px 36px 0;" bgcolor="#ffffff">
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                            <tr>
+                                <td style="vertical-align:middle;padding-right:12px;">
+                                    <img src="https://apex-performance.fit/assets/images/logo_light_theme.png" width="56" alt="Apex Performance"
+                                         style="display:block;width:56px;height:auto;border:0;outline:0;">
+                                </td>
+                                <td style="vertical-align:middle;font-family:Michroma, 'Arial Black', Arial, Helvetica, sans-serif;font-size:11px;letter-spacing:0.3em;color:#12151c;white-space:nowrap;">
+                                    APEX PERFORMANCE
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="pad content"
+                        style="padding:26px 36px 30px;font-family:Lato, Arial, Helvetica, sans-serif;font-size:15px;line-height:1.6;color:#12151c;">
+                        <h1 style="margin:0 0 18px;font-family:Michroma, 'Arial Black', Arial, Helvetica, sans-serif;font-size:21px;line-height:1.35;font-weight:400;letter-spacing:0.03em;color:#0a1440;">Hi, {{Username}}</h1>
+                        <p style="margin:0 0 14px;">You can find your next week appointments below:</p>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                               style="margin:4px 0 18px;background:#e8ebf4;border-radius:14px;" bgcolor="#e8ebf4">
+                            <tr>
+                                <td style="padding:18px 20px 8px;font-family:Lato, Arial, Helvetica, sans-serif;">
+                                    <p style="margin:0 0 8px;font-size:15px;font-weight:700;color:#0a1440;">{{Schedule}}</p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="pad"
+                        style="padding:18px 36px 22px;border-top:1px solid #e4e3df;font-family:Lato, Arial, Helvetica, sans-serif;font-size:12px;line-height:1.5;color:#6b7180;">
+                        Apex Performance &middot; <a href="https://apex-performance.fit" style="color:#6b7180;">apex-performance.fit</a>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
 </body>
 </html>

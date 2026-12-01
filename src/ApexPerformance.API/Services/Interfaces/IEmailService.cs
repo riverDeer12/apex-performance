@@ -163,6 +163,18 @@ public interface IEmailService
         (string FileName, byte[] Data, string ContentType)? attachment = null);
 
     /// <summary>
+    /// Send an inquiry for online or private coaching from the landing page to the studio.
+    /// Replying answers the visitor.
+    /// </summary>
+    /// <param name="to">Email address of the studio.</param>
+    /// <param name="program">Name of the program, e.g. "Private coaching".</param>
+    /// <param name="name">Name of the visitor.</param>
+    /// <param name="email">Email address of the visitor, the reply goes there.</param>
+    /// <param name="phone">Phone of the visitor, if given.</param>
+    /// <param name="message">Message of the visitor.</param>
+    void SendInquiryEmail(string to, string program, string name, string email, string? phone, string message);
+
+    /// <summary>
     /// Send alert email when the ReViv Plus
     /// price list was not published on time.
     /// </summary>

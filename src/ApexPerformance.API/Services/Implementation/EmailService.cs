@@ -1,3 +1,4 @@
+using System.Net;
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Database.Entities.Catalog;
@@ -42,10 +43,10 @@ public class EmailService : IEmailService
 
             var statusColor = appointment.AppointmentStatus.Name switch
             {
-                BusinessStatuses.Approved => "#2edc59",
-                BusinessStatuses.Pending => "#ffc107",
-                BusinessStatuses.InProgress => "#ffc107",
-                _ => "#f36464"
+                BusinessStatuses.Approved => "#1a7f37",
+                BusinessStatuses.Pending => "#b45309",
+                BusinessStatuses.InProgress => "#b45309",
+                _ => "#c62828"
             };
 
             html = html.Replace("{{ClientFullName}}", client.FullName);
@@ -602,24 +603,59 @@ public class EmailService : IEmailService
         ConnectToMailServer(message);
     }
 
+    public void SendInquiryEmail(string to, string program, string name, string email, string? phone,
+        string message)
+    {
+        var mail = new MimeMessage();
+
+        mail.From.Add(new MailboxAddress(_configuration["MailConfiguration:FromName"],
+            _configuration["MailConfiguration:FromAddress"]));
+
+        mail.To.Add(MailboxAddress.Parse(to));
+        mail.ReplyTo.Add(new MailboxAddress(name, email));
+
+        mail.Subject = $"Upit: {program} – {name}";
+
+        var templatePath = Path.Combine(Directory.GetCurrentDirectory(), "Templates", "InquiryEmail.html");
+
+        // Everything the visitor typed is encoded: it goes into HTML.
+        var html = File.ReadAllText(templatePath)
+            .Replace("{{Program}}", WebUtility.HtmlEncode(program))
+            .Replace("{{Name}}", WebUtility.HtmlEncode(name))
+            .Replace("{{Email}}", WebUtility.HtmlEncode(email))
+            .Replace("{{Phone}}", string.IsNullOrEmpty(phone) ? "–" : WebUtility.HtmlEncode(phone))
+            .Replace("{{Message}}", WebUtility.HtmlEncode(message));
+
+        mail.Body = new TextPart("html") { Text = html };
+
+        // Not swallowed like the other emails: the visitor is told the inquiry was not sent.
+        Send(mail);
+    }
+
     private void ConnectToMailServer(MimeMessage message)
     {
-        using var smtpClient = new SmtpClient();
-
         try
         {
-            smtpClient.Connect(_configuration["MailConfiguration:Host"],
-                int.Parse(_configuration["MailConfiguration:Port"]!),
-                MailKit.Security.SecureSocketOptions.StartTls);
-            smtpClient.Authenticate(_configuration["MailConfiguration:Username"],
-                _configuration["MailConfiguration:Password"]);
-            smtpClient.Send(message);
-            smtpClient.Disconnect(true);
+            Send(message);
             Console.WriteLine("Email sent successfully!");
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Failed to send email: {ex.Message}");
         }
+    }
+
+    // Sends the message, an error is thrown to the caller.
+    private void Send(MimeMessage message)
+    {
+        using var smtpClient = new SmtpClient();
+
+        smtpClient.Connect(_configuration["MailConfiguration:Host"],
+            int.Parse(_configuration["MailConfiguration:Port"]!),
+            MailKit.Security.SecureSocketOptions.StartTls);
+        smtpClient.Authenticate(_configuration["MailConfiguration:Username"],
+            _configuration["MailConfiguration:Password"]);
+        smtpClient.Send(message);
+        smtpClient.Disconnect(true);
     }
 }
