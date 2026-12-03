@@ -20,7 +20,9 @@ public record GetCurrentClientResponse(
     string Plan,
     // Approved appointments of this month (Croatian time) that are over; the
     // apps' package "done of total". See ClientPackage.
-    int DoneThisMonth
+    int DoneThisMonth,
+    // False for a client who registered on the web and has no (active) coach yet.
+    bool HasCoach
 );
 
 public class GetCurrentClientEndpoint : EndpointWithoutRequest<GetCurrentClientResponse>
@@ -71,6 +73,9 @@ public class GetCurrentClientEndpoint : EndpointWithoutRequest<GetCurrentClientR
                     appointment.StartTime >= monthStart,
                 cancellationToken);
 
+        var hasCoach = await _context.CoachClients
+            .AnyAsync(x => x.ClientId == client.Id && !x.Coach.IsDeleted, cancellationToken);
+
         await SendAsync(new GetCurrentClientResponse(
             client.Id,
             client.FirstName,
@@ -80,7 +85,8 @@ public class GetCurrentClientEndpoint : EndpointWithoutRequest<GetCurrentClientR
             client.Credits,
             userResponse,
             client.Plan,
-            doneThisMonth
+            doneThisMonth,
+            hasCoach
             ), cancellation: cancellationToken);
     }
 }

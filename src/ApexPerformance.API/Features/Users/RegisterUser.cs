@@ -27,6 +27,9 @@ public sealed record RegisterUserResponse(
 
 public sealed class RegisterUserEndpoint : Endpoint<RegisterUserRequest, RegisterUserResponse>
 {
+    // Gets the new web registrations unless "Inquiries:Email" is set.
+    private const string DefaultStudioEmail = "gabriel@apex-performance.fit";
+
     private readonly ApexPerformanceContext _context;
     private readonly IUserService _userService;
     private readonly IEmailService _emailService;
@@ -101,6 +104,14 @@ public sealed class RegisterUserEndpoint : Endpoint<RegisterUserRequest, Registe
 
         BackgroundJob.Enqueue(() => SendWelcomeEmail(user.Id, token));
 
+        // The studio is told right away: the client has no coach until someone assigns one.
+        var studioEmail = _configuration["Inquiries:Email"] is { Length: > 0 } email
+            ? email
+            : DefaultStudioEmail;
+
+        BackgroundJob.Enqueue(() => SendNewRegistrationEmail(studioEmail,
+            $"{client.FirstName} {client.LastName}", client.Email, client.Phone));
+
         await SendAsync(new RegisterUserResponse(user.Id, user.UserName),
             cancellation: cancellationToken);
     }
@@ -110,6 +121,11 @@ public sealed class RegisterUserEndpoint : Endpoint<RegisterUserRequest, Registe
         var user = await _context.Users.SingleAsync(x => x.Id == userId);
 
         _emailService.SendWelcomeEmail(user, token);
+    }
+
+    public void SendNewRegistrationEmail(string to, string name, string email, string phone)
+    {
+        _emailService.SendNewRegistrationEmail(to, name, email, phone);
     }
 }
 

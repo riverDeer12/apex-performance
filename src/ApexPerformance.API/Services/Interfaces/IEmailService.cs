@@ -162,6 +162,9 @@ public interface IEmailService
     void SendShopEmail(string to, string subject, string htmlBody, string? replyTo = null,
         (string FileName, byte[] Data, string ContentType)? attachment = null);
 
+    // To the studio: a client registered on the web and has no coach yet.
+    void SendNewRegistrationEmail(string to, string name, string email, string phone);
+
     /// <summary>
     /// Send alert email when the ReViv Plus
     /// price list was not published on time.
