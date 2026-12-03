@@ -33,7 +33,8 @@ public static class InquiryPrograms
 /// </summary>
 public class SendInquiryEndpoint : Endpoint<SendInquiryRequest>
 {
-    private const string DefaultEmail = "gabriel@apex-performance.fit";
+    // Also gets the new web registrations (RegisterUser).
+    public const string DefaultEmail = "gabriel@apex-performance.fit";
 
     private readonly IEmailService _emailService;
     private readonly IConfiguration _configuration;

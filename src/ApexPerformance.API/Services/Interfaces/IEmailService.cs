@@ -174,6 +174,9 @@ public interface IEmailService
     /// <param name="message">Message of the visitor.</param>
     void SendInquiryEmail(string to, string program, string name, string email, string? phone, string message);
 
+    // To the studio: a client registered on the web and has no coach yet.
+    void SendNewRegistrationEmail(string to, string name, string email, string phone);
+
     /// <summary>
     /// Send alert email when the ReViv Plus
     /// price list was not published on time.

@@ -632,6 +632,33 @@ public class EmailService : IEmailService
         Send(mail);
     }
 
+    public void SendNewRegistrationEmail(string to, string name, string email, string phone)
+    {
+        var mail = new MimeMessage();
+
+        mail.From.Add(new MailboxAddress(_configuration["MailConfiguration:FromName"],
+            _configuration["MailConfiguration:FromAddress"]));
+
+        mail.To.Add(MailboxAddress.Parse(to));
+        mail.ReplyTo.Add(new MailboxAddress(name, email));
+
+        mail.Subject = $"Nova registracija – {name}";
+
+        var templatePath = Path.Combine(Directory.GetCurrentDirectory(), "Templates", "NewRegistrationEmail.html");
+
+        // What the visitor typed is encoded: it goes into HTML.
+        var html = File.ReadAllText(templatePath)
+            .Replace("{{Name}}", WebUtility.HtmlEncode(name))
+            .Replace("{{Email}}", WebUtility.HtmlEncode(email))
+            .Replace("{{Phone}}", string.IsNullOrEmpty(phone) ? "–" : WebUtility.HtmlEncode(phone))
+            .Replace("{{ClientsLink}}", _configuration["WebAppUrl"] + "/admin/clients");
+
+        mail.Body = new TextPart("html") { Text = html };
+
+        // Thrown, so Hangfire retries it when the mail server is down.
+        Send(mail);
+    }
+
     private void ConnectToMailServer(MimeMessage message)
     {
         try

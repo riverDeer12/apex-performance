@@ -2,6 +2,7 @@ using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Extensions;
+using ApexPerformance.API.Features.Inquiries;
 using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
 using FastEndpoints.Security;
@@ -101,6 +102,14 @@ public sealed class RegisterUserEndpoint : Endpoint<RegisterUserRequest, Registe
 
         BackgroundJob.Enqueue(() => SendWelcomeEmail(user.Id, token));
 
+        // The studio is told right away: the client has no coach until someone assigns one.
+        var studioEmail = _configuration["Inquiries:Email"] is { Length: > 0 } email
+            ? email
+            : SendInquiryEndpoint.DefaultEmail;
+
+        BackgroundJob.Enqueue(() => SendNewRegistrationEmail(studioEmail,
+            $"{client.FirstName} {client.LastName}", client.Email, client.Phone));
+
         await SendAsync(new RegisterUserResponse(user.Id, user.UserName),
             cancellation: cancellationToken);
     }
@@ -110,6 +119,11 @@ public sealed class RegisterUserEndpoint : Endpoint<RegisterUserRequest, Registe
         var user = await _context.Users.SingleAsync(x => x.Id == userId);
 
         _emailService.SendWelcomeEmail(user, token);
+    }
+
+    public void SendNewRegistrationEmail(string to, string name, string email, string phone)
+    {
+        _emailService.SendNewRegistrationEmail(to, name, email, phone);
     }
 }
 
