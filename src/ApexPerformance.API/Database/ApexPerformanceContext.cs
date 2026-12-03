@@ -127,6 +127,8 @@ public class ApexPerformanceContext : DbContext
 
     public DbSet<FavoriteWorkout> FavoriteWorkouts { get; set; }
 
+    public DbSet<ExternalActivity> ExternalActivities { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(Program).Assembly);
