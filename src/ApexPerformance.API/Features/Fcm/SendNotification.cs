@@ -1,4 +1,5 @@
-﻿using ApexPerformance.API.Database;
+﻿using ApexPerformance.API.Constants;
+using ApexPerformance.API.Database;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.DataTransferObjects.Fcm;
 using FastEndpoints;
@@ -22,6 +23,8 @@ public class SendNotificationEndpoint : Endpoint<SendNotificationRequest, SendNo
     public override void Configure()
     {
         Post("/api/notifications/send");
+        // Free title and text to any user: not used by the apps, kept for manual sends only.
+        Roles(UserRoles.SuperAdmin);
     }
 
     public override async Task HandleAsync(SendNotificationRequest request, CancellationToken cancellationToken)

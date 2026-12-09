@@ -89,16 +89,10 @@ public sealed class RegisterUserEndpoint : Endpoint<RegisterUserRequest, Registe
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
 
-        // Short-lived, permission-less token (mirrors ForgotPassword) rather
-        // than a full login JWT - it's only used to identify the account on
-        // the set-password call, not to grant access to the API.
-        var token = JwtBearer.CreateToken(
-            options: o =>
-            {
-                o.SigningKey = _configuration["JWTSecretKey"] ?? string.Empty;
-                o.ExpireAt = DateTime.Now.AddMinutes(10);
-                o.User.Claims.Add(("name", user.UserName), ("sub", user.Id.ToString()));
-            });
+        // Short-lived password link token (mirrors ForgotPassword) rather
+        // than a full login JWT - it only works on the set-password call.
+        var token = PasswordLinkTokens.Create(user, _configuration["JWTSecretKey"] ?? string.Empty,
+            TimeSpan.FromMinutes(10));
 
         BackgroundJob.Enqueue(() => SendWelcomeEmail(user.Id, token));
 
