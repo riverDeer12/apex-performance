@@ -24,7 +24,7 @@ public class AccessSecurityTests
     private const string JwtKey = "test-jwt-signing-key-not-a-real-secret-0123456789";
 
     // Creating tokens reads FastEndpoints' settings through its service resolver.
-    public AccessSecurityTests() => Factory.RegisterTestServices(_ => { });
+    public AccessSecurityTests() => Factory.RegisterTestServices(s => s.AddHttpContextAccessor());
 
     private static IConfiguration Configuration(string jwtKey = JwtKey)
         => new ConfigurationBuilder()
@@ -139,9 +139,12 @@ public class AccessSecurityTests
 
     // Login session check -----------------------------------------------------------
 
-    private static async Task<TokenValidatedContext> Validate(params Claim[] claims)
+    private static Task<TokenValidatedContext> Validate(params Claim[] claims)
+        => Validate(new DefaultHttpContext(), claims);
+
+    private static async Task<TokenValidatedContext> Validate(HttpContext http, params Claim[] claims)
     {
-        var context = new TokenValidatedContext(new DefaultHttpContext(),
+        var context = new TokenValidatedContext(http,
             new AuthenticationScheme(JwtBearerDefaults.AuthenticationScheme, null, typeof(JwtBearerHandler)),
             new JwtBearerOptions())
         {
@@ -154,12 +157,15 @@ public class AccessSecurityTests
     }
 
     [Fact]
-    public async Task Token_without_roles_is_not_bound_to_a_session()
+    public async Task Old_link_token_without_roles_works_only_on_set_password()
     {
-        // Set password links and the jobs dashboard token.
-        var context = await Validate(new Claim("sub", Guid.NewGuid().ToString()));
+        // Set password links sent before they had a purpose (see PasswordLinkTokenTests).
+        var http = new DefaultHttpContext();
+        http.Request.Method = "POST";
+        http.Request.Path = "/api/users/reset-password";
 
-        Assert.Null(context.Result);
+        Assert.Null((await Validate(http, new Claim("sub", Guid.NewGuid().ToString()))).Result);
+        Assert.NotNull((await Validate(new Claim("sub", Guid.NewGuid().ToString()))).Result?.Failure);
     }
 
     [Fact]
