@@ -12,8 +12,8 @@ public interface IAuthenticationService
     DateTime GetTokenExpiration(bool rememberMe);
 
     /// <summary>
-    /// Token without roles and permissions that only
-    /// identifies the user on the set password call.
+    /// Password link token (no roles or permissions): works only on
+    /// the set password call and only until the password changes.
     /// </summary>
     string GenerateSetPasswordToken(User user, TimeSpan validFor);
 }
