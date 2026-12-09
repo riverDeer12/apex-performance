@@ -51,14 +51,8 @@ public class ForgotPasswordEndpoint : Endpoint<ForgotPasswordRequest, ForgotPass
             return;
         }
 
-        var token = JwtBearer.CreateToken(
-            options: o =>
-            {
-                o.SigningKey = _configuration["JWTSecretKey"] ?? string.Empty;
-                o.ExpireAt = DateTime.Now.AddMinutes(10);
-                o.User.Claims.Add(("name", user.UserName),
-                    ("sub", user.Id.ToString()));
-            });
+        var token = PasswordLinkTokens.Create(user, _configuration["JWTSecretKey"] ?? string.Empty,
+            TimeSpan.FromMinutes(10));
 
         BackgroundJob.Enqueue(() => SendForgotPasswordEmail(user.Id, token));
 

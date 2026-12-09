@@ -169,10 +169,22 @@ i `WorkoutMusclesJob.FillMissingAsync` (vidi [poglavlje 5](#5-pozadinski-poslovi
 - **Jedna sesija po korisniku**: prijava opoziva sve ostale aktivne sesije korisnika
   (`RevokeReason` = `NewLogin`). Webshop ima svoje sesije (`UserSession.Channel` = `Shop`) koje
   prijava u aplikaciju ne gasi i obrnuto.
-- **Provjera sesije pri svakom zahtjevu** (`UserSessionTokenValidation`): za token s ulogama mora
-  postojati `UserSession` s tim `session_id`, istim korisnikom, `RevokedAt == null` i
-  `ExpiresAt > now`; inače `401`. Tokeni bez uloga (link za postavljanje lozinke, token za Hangfire
-  dashboard) nisu vezani uz sesiju.
+- **Provjera tokena pri svakom zahtjevu** (`UserSessionTokenValidation`):
+  - token s ulogama (prijava) – mora postojati `UserSession` s tim `session_id`, istim korisnikom,
+    `RevokedAt == null` i `ExpiresAt > now`; inače `401`,
+  - token za link lozinke (claim `purpose=set-password`) – vrijedi **samo** na
+    `POST api/users/reset-password` i samo dok se lozinka korisnika nije promijenila; drugdje `401`,
+  - token s bilo kojom drugom namjenom – odbijen svugdje,
+  - token bez uloga i bez namjene (linkovi poslani prije uvođenja namjene, prosinac 2026.) – samo na
+    `POST api/users/reset-password`, dok ne istekne (najviše 72 h); drugdje `401`.
+- **Linkovi za lozinku** (`Extensions/PasswordLinkTokens.cs`): novi klijent/trener (72 h,
+  `AuthenticationService.GenerateSetPasswordToken`), registracija (`RegisterUser`, 10 min) i
+  zaboravljena lozinka (`ForgotPassword`, 10 min). Token nema uloga ni dozvola; ima `sub`,
+  `purpose=set-password` i `pwd_stamp` – HMAC (ključ izveden iz `JWTSecretKey`) trenutnog hasha
+  lozinke. Kad se lozinka postavi, žig više ne odgovara i link prestaje vrijediti (jednokratan).
+  Isti endpoint koriste i prijavljeni korisnici za promjenu lozinke (web, iOS, Android) s običnim
+  tokenom.
+- Token za Hangfire dashboard potpisan je izvedenim ključem i ne prolazi provjeru API-ja.
 - Odjava (`POST api/authentication/logout`) i opoziv od strane super admina
   (`POST api/user-sessions/{sessionId}/revoke`) postavljaju `RevokedAt` (`Logout` / `Administrator`).
 - Lozinke se spremaju kao hash (`User.HashPassword`, SHA-512).
@@ -645,7 +657,7 @@ Registracija FCM tokena uređaja i slanje obavijesti.
 |---|---|---|
 | POST | `api/fcm-tokens` | prijavljen |
 | GET | `api/fcm-tokens` | SA, Admin |
-| POST | `/api/notifications/send` | prijavljen |
+| POST | `/api/notifications/send` | SA (proizvoljan naslov i tekst bilo kojem korisniku; aplikacije ga ne koriste) |
 
 ### 4.14 FunctionalMovementScreens
 
@@ -747,7 +759,7 @@ Upravljanje korisnicima, ulogama i dozvolama – samo super admin (osim registra
 | PUT / DELETE | `api/users/{id}` | SA |
 | GET | `api/users/{id}/roles` | SA |
 | POST | `api/users/register` | anonimno, RL: `registration` (+ globalni limit) |
-| POST | `api/users/reset-password` | prijavljen |
+| POST | `api/users/reset-password` | prijavljen ili token iz linka za lozinku (jedini endpoint na kojem taj token vrijedi) |
 
 Registracija šalje dobrodošlicu korisniku i obavijest studiju (`NewRegistrationEmail`) kroz Hangfire.
 
@@ -1157,6 +1169,7 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `WorkoutSuggestionsTests.cs` | `WorkoutSuggestions` |
 | `InquiryTests.cs` | `SendInquiryValidator` i `SendInquiryEndpoint` – studio dobiva upit, skriveno polje, 503 kad mail ne ode |
 | `RegistrationTests.cs` | `RegisterUserValidator` – obavezna polja, e-mail, duljine |
+| `PasswordLinkTokenTests.cs` | Linkovi za lozinku: vrijede samo na `reset-password`, jednokratni, stari linkovi bez namjene; obične prijave nepromijenjene; `notifications/send` samo SA |
 | `YoutubeHelperTests.cs` | `YoutubeHelper` – ID videa iz svih oblika YouTube linkova, sličica |
 | `PushTextsTests.cs` | `PushTexts` – jezici, zamjenski hrvatski, nijedan tekst prazan |
 | `EmailTemplatesTests.cs` | `Templates/*.html` – potpuni HTML, placeholderi koje kod puni, ništa u `<style>` |

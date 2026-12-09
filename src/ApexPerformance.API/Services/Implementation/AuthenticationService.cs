@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
+using ApexPerformance.API.Extensions;
 using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints.Security;
 using Microsoft.EntityFrameworkCore;
@@ -43,17 +44,7 @@ public class AuthenticationService : IAuthenticationService
     }
     
     public string GenerateSetPasswordToken(User user, TimeSpan validFor)
-    {
-        return JwtBearer.CreateToken(
-            options: o =>
-            {
-                o.SigningKey = _configuration["JWTSecretKey"] ?? string.Empty;
-                o.ExpireAt = DateTime.UtcNow.Add(validFor);
-                o.User.Claims.Add(
-                    ("name", user.UserName),
-                    ("sub", user.Id.ToString()));
-            });
-    }
+        => PasswordLinkTokens.Create(user, _configuration["JWTSecretKey"] ?? string.Empty, validFor);
 
     private async Task<List<string>> GetUserPermissions(List<string> roles, ICollection<UserRole> userRoles)
     {
