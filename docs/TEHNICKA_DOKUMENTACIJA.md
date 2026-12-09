@@ -21,6 +21,7 @@ navedeni točno kako su u kodu.
 9. [Deploy](#9-deploy)
 10. [Testovi](#10-testovi)
 11. [Postojeća API dokumentacija](#11-postojeća-api-dokumentacija)
+12. [Poznata ograničenja i nalazi](#12-poznata-ograničenja-i-nalazi)
 
 ---
 
@@ -1159,6 +1160,12 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `YoutubeHelperTests.cs` | `YoutubeHelper` – ID videa iz svih oblika YouTube linkova, sličica |
 | `PushTextsTests.cs` | `PushTexts` – jezici, zamjenski hrvatski, nijedan tekst prazan |
 | `EmailTemplatesTests.cs` | `Templates/*.html` – potpuni HTML, placeholderi koje kod puni, ništa u `<style>` |
+| `PersonalRecordsTests.cs` | `PersonalRecordService.ParseReps` i `CalculateRecords` – ponavljanja iz teksta, najveća težina, procijenjeni 1RM (Epley), trajanje, udaljenost i tempo, novi rekord samo kad je stari nadmašen |
+| `ChatEncryptionTests.cs` | `ChatEncryptionService` – AES-GCM šifriranje poruka, vezanost uz razgovor, izmijenjeni podaci, ključ `c1` / izvedeni `j1`, krivi ključ |
+| `AccessSecurityTests.cs` | `HangfireDashboardAuthPolicy` (super admin, token u linku i kolačiću, API token ne otvara dashboard), `UserSessionTokenValidation` (tokeni bez uloga, neispravni `session_id` / `sub`), `User.HashPassword` |
+| `RequestLogRedactionTests.cs` | `AdditionalRequestLogging.Redact` – lozinke, tokeni i tajne se ne logiraju (i u ugniježđenim objektima), skraćivanje na 4000 znakova |
+| `ShopRulesTests.cs` | Webshop: `ShopSettings.ToSlug`, `VariantName`, `FormatPrice`; `ShopCheckoutValidator`, `ShopPromoCheckValidator`, `ShopContactValidator`; `PaymentValidations.IsOutsideEu` |
+| `ValidationAndDatesTests.cs` | `LoginRequestValidator`, `SendMessageValidator` (tekst ili podijeljena vježba, najviše 4000 znakova), `DateExtensions` |
 | `RecordingProxy.cs` | Pomoćna klasa: lažna implementacija bilo kojeg sučelja (npr. `IEmailService`) bez mock paketa |
 | `UnitTest1.cs` | Prazan predložak |
 
@@ -1167,6 +1174,11 @@ Pokretanje iz korijena repozitorija:
 ```bash
 dotnet test tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj
 ```
+
+Bez .NET 9 SDK-a testovi se mogu pokrenuti iz privremene kopije projekta izvan repozitorija: iste
+`*.cs` datoteke, `.csproj` s `TargetFramework` `net8.0` i `ProjectReference` na
+`src/ApexPerformance.API/ApexPerformance.API.csproj` (tako je pokrenuto 9. 12. 2026.: 282 testa, svi
+prolaze).
 
 Deploy workflowi ne pokreću testove. Endpointi se testiraju bez servera preko `Factory.Create<T>(...)`
 iz FastEndpointsa (ovisnosti se predaju konstruktoru, status odgovora je u `HttpContext.Response`).
@@ -1190,3 +1202,20 @@ Dokumenti u `docs/` (na engleskom, za razvoj web i mobilnih aplikacija):
 | [`TRAINING_HEART_RATE_API.md`](TRAINING_HEART_RATE_API.md) | Start/kraj treninga i puls iz Apple Health / Health Connect |
 | [`WORKOUT_CATEGORIES_API.md`](WORKOUT_CATEGORIES_API.md) | Kategorije vježbi i filtriranje |
 | [`WORKOUT_MUSCLES_API.md`](WORKOUT_MUSCLES_API.md) | Mišići vježbi (primarni i sekundarni), kodovi |
+
+---
+
+## 12. Poznata ograničenja i nalazi
+
+Uočeno pri pisanju dokumentacije i testova (prosinac 2026.). Ništa od ovoga nije mijenjano u kodu.
+
+| # | Što | Gdje | Zašto je važno | Prijedlog |
+|---|---|---|---|---|
+| 1 | `POST /api/notifications/send` nema `Roles(...)` ni dozvolu: bilo koji prijavljeni korisnik (i klijent) može poslati push s proizvoljnim naslovom i tekstom bilo kojem korisniku po `UserId` | `Features/Fcm/SendNotification.cs` | Zlouporaba (lažne obavijesti u ime studija) | Ograničiti na `UserRoles.SuperAdmin` ili ukloniti endpoint ako ga aplikacije ne koriste |
+| 2 | Tokeni bez uloga (link za postavljanje lozinke novim klijentima/trenerima 72 h, zaboravljena lozinka i registracija 10 min) potpisani su istim ključem kao prijava, a `UserSessionTokenValidation` ih propušta | `AuthenticationService.GenerateSetPasswordToken`, `Features/Authentication/ForgotPassword.cs`, `Features/Users/RegisterUser.cs`, `Extensions/UserSessionTokenValidation.cs` | Takav token radi na svakom endpointu bez `Roles(...)` (oko 50, npr. profil, obavijesti, točka 1), a ne samo na `api/users/reset-password`; vrijedi i nakon što je lozinka postavljena | Dodati claim namjene (npr. `purpose=set-password`) i odbiti ga svugdje osim na `reset-password`, ili ga potpisati izvedenim ključem kao token za Hangfire dashboard; poništiti ga nakon upotrebe |
+| 3 | Lozinke se spremaju kao SHA-512 bez soli | `Database/Entities/User.cs` (`HashPassword`) | Brz hash bez soli je lako probiti ako baza procuri; iste lozinke imaju isti hash | `PasswordHasher<T>` (PBKDF2) ili sličan algoritam; postojeće hasheve prevesti pri sljedećoj prijavi |
+| 4 | Nema pravila za jačinu lozinke (samo `NotEmpty`) | `ResetPasswordValidator` (`Features/Users/ResetUserPassword.cs`), `CreateUser.cs`, `ShopAccount.cs` | Dopuštene su lozinke od jednog znaka | Minimalna duljina (npr. 8) u svim validatorima lozinke, uz poruku u web i mobilnim aplikacijama |
+| 5 | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata dopušteno je svakom prijavljenom korisniku, i klijentu | `Features/Ingredients/CreateIngredient.cs`, `UpdateIngredient.cs`, `Features/MeasurementUnits/Create…`/`Update…`, `Features/Recipes/CreateRecipe.cs`, `UpdateRecipe.cs` | Brisanje je samo za SA, pa je pristup za izmjene vjerojatno nenamjerno širok | Potvrditi s vlasnikom; ako treba, `Roles(SuperAdmin, Administrator, Coach)` |
+| 6 | Testni projekt cilja `net9.0`, API `net8.0`; deploy workflowi ne pokreću testove | `tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj`, `.github/workflows/deploy-*.yml` | Testovi se ne vrte automatski; za lokalno pokretanje treba drugi SDK | Prebaciti testni projekt na `net8.0` i dodati korak `dotnet test` prije deploya na test |
+| 7 | Dio poslovnih pravila webshopa je `internal` (`ShopPromo` – popusti promo kodova, `ShopVisitPaths`, `ShopOrders`) | `Features/Shop/ShopPromo.cs`, `ShopVisits.cs`, `ShopCheckout.cs` | Testni projekt ih ne vidi pa izračun popusta nije pokriven testovima | `[assembly: InternalsVisibleTo("ApexPerformance.Tests")]` u API projektu, zatim testovi za `UnitDiscount` i `ClientUnitDiscount` |
+| 8 | `UnitTest1.cs` je prazan predložak | `tests/ApexPerformance.Tests/UnitTest1.cs` | Broji se kao test koji ništa ne provjerava | Obrisati |
