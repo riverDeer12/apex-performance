@@ -67,8 +67,43 @@ public record ShopOrderResponse(
     List<ShopOrderItemResponse> Items,
     decimal? ClientDiscountPercent = null);
 
+/// <summary>
+/// The order as its customer sees it (order page after Stripe, "Moje narudžbe"): without the
+/// shop's internal data (phone, locker id, stock issue, fraud warning, dispute), which only the
+/// administration gets in <see cref="ShopOrderResponse"/>.
+/// </summary>
+public record ShopCustomerOrderResponse(
+    Guid Id,
+    string Number,
+    string Status,
+    string? CustomerName,
+    string? CustomerEmail,
+    decimal Subtotal,
+    string? PromoCode,
+    decimal Discount,
+    decimal? ClientDiscountPercent,
+    decimal ShippingPrice,
+    decimal Total,
+    string BoxNowLockerAddress,
+    string BoxNowLockerPostalCode,
+    string? BoxNowParcelId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? PaidAt,
+    DateTimeOffset? ShippedAt,
+    decimal RefundedAmount,
+    List<ShopOrderItemResponse> Items);
+
 internal static class ShopOrders
 {
+    public static ShopCustomerOrderResponse ToCustomerResponse(ShopOrder order)
+        => new(order.Id, order.Number, order.Status, order.CustomerName, order.CustomerEmail, order.Subtotal,
+            order.PromoCode, order.Discount, order.ClientDiscountPercent, order.ShippingPrice, order.Total,
+            order.BoxNowLockerAddress, order.BoxNowLockerPostalCode, order.BoxNowParcelId, order.CreatedAt,
+            order.PaidAt, order.ShippedAt, order.RefundedAmount,
+            order.Items.Select(x => new ShopOrderItemResponse(x.ProductName, x.VariantName, x.UnitPrice, x.UnitDiscount,
+                    x.Quantity))
+                .ToList());
+
     public static ShopOrderResponse ToResponse(ShopOrder order)
         => new(order.Id, order.Number, order.Status, order.CustomerName, order.CustomerEmail, order.CustomerPhone,
             order.Subtotal, order.PromoCode, order.Discount, order.ShippingPrice, order.Total, order.BoxNowLockerId, order.BoxNowLockerAddress,
@@ -388,7 +423,7 @@ public sealed class ShopPromoCheckValidator : Validator<ShopPromoCheckRequest>
 /// The checkout session id from that address is needed, so only the customer
 /// sees it. Confirms the payment right away instead of waiting for ShopOrderSyncJob.
 /// </summary>
-public class GetShopOrderEndpoint : EndpointWithoutRequest<ShopOrderResponse>
+public class GetShopOrderEndpoint : EndpointWithoutRequest<ShopCustomerOrderResponse>
 {
     private readonly ApexPerformanceContext _context;
     private readonly ShopOrderService _orderService;
@@ -432,6 +467,6 @@ public class GetShopOrderEndpoint : EndpointWithoutRequest<ShopOrderResponse>
             .Include(x => x.Items)
             .FirstAsync(x => x.Id == id, cancellationToken);
 
-        await SendAsync(ShopOrders.ToResponse(order), cancellation: cancellationToken);
+        await SendAsync(ShopOrders.ToCustomerResponse(order), cancellation: cancellationToken);
     }
 }

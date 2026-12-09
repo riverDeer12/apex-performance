@@ -153,7 +153,7 @@ public sealed class GetShopMeEndpoint : EndpointWithoutRequest<ShopMeResponse>
 /// Orders the logged user made while logged in to the shop, newest first.
 /// Unpaid checkouts are left out.
 /// </summary>
-public sealed class GetMyShopOrdersEndpoint : EndpointWithoutRequest<List<ShopOrderResponse>>
+public sealed class GetMyShopOrdersEndpoint : EndpointWithoutRequest<List<ShopCustomerOrderResponse>>
 {
     private readonly ApexPerformanceContext _context;
     private readonly ICurrentUserService _currentUserService;
@@ -181,6 +181,6 @@ public sealed class GetMyShopOrdersEndpoint : EndpointWithoutRequest<List<ShopOr
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
-        await SendAsync(orders.Select(ShopOrders.ToResponse).ToList(), cancellation: cancellationToken);
+        await SendAsync(orders.Select(ShopOrders.ToCustomerResponse).ToList(), cancellation: cancellationToken);
     }
 }

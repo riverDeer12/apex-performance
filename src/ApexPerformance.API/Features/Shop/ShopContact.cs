@@ -11,7 +11,7 @@ public record ShopContactRequest(
     string Name,
     string Email,
     string Message,
-    // Order the message is about, e.g. "AP-2026-0012", optional.
+    // Order the message is about, e.g. "AP-261209-4821", optional.
     string? OrderNumber,
     // Hidden field of the form; people leave it empty, spam scripts fill it in.
     string? Website);
