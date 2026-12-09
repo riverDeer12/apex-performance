@@ -1,0 +1,1192 @@
+# Apex Performance API – tehnička dokumentacija
+
+Tehnička dokumentacija backenda aplikacije Apex Performance (fitness coaching): ASP.NET 8 API,
+repozitorij `apex-performance`. Sve u ovom dokumentu je napisano na temelju koda
+(`src/ApexPerformance.API`, `tests/`, `.github/workflows`). Identifikatori, putanje i rute su
+navedeni točno kako su u kodu.
+
+> Stanje: prosinac 2026. Dokument ne sadrži tajne (ključeve, lozinke, connection stringove) – one
+> postoje samo na serveru.
+
+## Sadržaj
+
+1. [Pregled](#1-pregled)
+2. [Arhitektura](#2-arhitektura)
+3. [Podatkovni model](#3-podatkovni-model)
+4. [Moduli (Features)](#4-moduli-features)
+5. [Pozadinski poslovi (Hangfire)](#5-pozadinski-poslovi-hangfire)
+6. [Obavijesti i e-mail](#6-obavijesti-i-e-mail)
+7. [Integracije](#7-integracije)
+8. [Konfiguracija](#8-konfiguracija)
+9. [Deploy](#9-deploy)
+10. [Testovi](#10-testovi)
+11. [Postojeća API dokumentacija](#11-postojeća-api-dokumentacija)
+
+---
+
+## 1. Pregled
+
+### 1.1 Namjena
+
+API je backend za:
+
+- **web aplikaciju** (Angular, repozitorij `apex-performance-web`) za administratore, trenere i
+  klijente – API je i poslužuje iz svog `wwwroot` foldera,
+- **mobilne aplikacije** (iOS i Android) za trenere i klijente (push obavijesti, Live Activity,
+  Apple Health / Health Connect),
+- **webshop** na `shop.apex-performance.fit` (zaseban statički Angular, koristi `api/shop/*`),
+- stariji webshop / cjenik brenda **ReViv Plus** (Stripe plaćanja, BoxNow dostava, dnevni cjenik).
+
+Glavne domene: korisnici, uloge i dozvole; klijenti i treneri; termini (appointments), zahtjevi za
+termine, ponavljajući termini i vremenski slotovi; krediti (paketi treninga); treninzi, predlošci
+treninga, vježbe i osobni rekordi; mjerenja tijela, FMS, ciljevi i mjesečni osvrti; chat
+trener ↔ klijent; push obavijesti; webshop.
+
+Okruženja:
+
+| Okruženje | Web + API | `ASPNETCORE_ENVIRONMENT` |
+|---|---|---|
+| Produkcija | `https://apex-performance.fit` (API pod `/api`) | `Production` |
+| Test | `https://test.apex-performance.fit` (API pod `/api`) | `Test` |
+
+### 1.2 Tehnološki stog
+
+Iz `src/ApexPerformance.API/ApexPerformance.API.csproj` (`TargetFramework` `net8.0`, `Nullable` i
+`ImplicitUsings` uključeni, `InvariantGlobalization` `false`):
+
+| Paket | Verzija | Namjena |
+|---|---|---|
+| FastEndpoints / FastEndpoints.Security | 5.32.0 | Endpointi (REPR), JWT izdavanje i provjera |
+| Microsoft.EntityFrameworkCore (+ .SqlServer, .Design) | 8.0.0 | ORM, SQL Server, migracije |
+| EFCore.BulkExtensions | 8.0.0 | Bulk operacije |
+| Hangfire, Hangfire.AspNetCore, Hangfire.SqlServer | 1.8.21 | Pozadinski i ponavljajući poslovi |
+| FirebaseAdmin | 3.5.0 | FCM push obavijesti, Live Activity push |
+| Stripe.net | 48.5.0 | Plaćanja (Checkout), webhookovi |
+| MailKit | 4.12.0 | Slanje e-maila (SMTP) |
+| Serilog, Serilog.AspNetCore | 4.2.0 / 9.0.0 | Logiranje |
+| ClosedXML | 0.105.0 | Excel (uvoz vježbi) |
+| libphonenumber-csharp | 9.0.21 | Validacija telefonskih brojeva |
+| Swashbuckle.AspNetCore | 6.4.0 | Swagger / OpenAPI |
+| Microsoft.AspNetCore.OpenApi | 8.0.0 | OpenAPI metapodaci |
+| JetBrains.Annotations | 2024.3.0 | Anotacije |
+| xunit.extensibility.core | 2.9.2 | (referenciran u API projektu) |
+
+SignalR (chat) je dio ASP.NET Corea. Baza je **Microsoft SQL Server** (jedna baza po okruženju;
+Hangfire koristi istu bazu, shema `hangfire`). Hosting: **IIS** na Windows serveru (vidi
+[Deploy](#9-deploy)).
+
+### 1.3 Struktura rješenja
+
+`ApexPerformance.sln` sadrži dva projekta:
+
+| Projekt | Putanja | Opis |
+|---|---|---|
+| `ApexPerformance.API` | `src/ApexPerformance.API` | Web API (net8.0) |
+| `ApexPerformance.Tests` | `tests/ApexPerformance.Tests` | xUnit testovi (net9.0) |
+
+Struktura `src/ApexPerformance.API`:
+
+| Folder / datoteka | Sadržaj |
+|---|---|
+| `Program.cs` | Registracija servisa, pipeline, raspored Hangfire poslova |
+| `Extensions/` | `RateLimiting`, `UserSessionTokenValidation`, `HangfireDashboardAuthPolicy` (`HangfireDasboardAuthPolicy.cs`), prazna `ServiceExtensions` |
+| `Middlewares/` | `CancelledRequests`, `AdditionalRequestLogging` |
+| `Database/` | `ApexPerformanceContext`, `ApexPerformanceContextFactory` (design-time), `AuditTrail`, `Entities/`, `Configurations/` (Fluent API po entitetu), `Migrations/`, `Seeding.sql` |
+| `Features/` | FastEndpoints endpointi po domenama (237 endpointa) |
+| `Services/` | `Interfaces/` + `Implementation/` poslovnih servisa |
+| `BackgroundJobs/` | Hangfire poslovi |
+| `Hubs/` | `ChatHub` (SignalR) i `SubClaimUserIdProvider` |
+| `Templates/` | HTML predlošci e-mailova |
+| `Utilities/` | Čista poslovna pravila bez baze (testirana), BoxNow DTO-i, Google Translate konektor, Excel |
+| `Constants/` | Uloge, dozvole, kodovi grešaka, statusi, tipovi push obavijesti, tekstovi… |
+| `Shared/` | DTO-i, ekstenzije datuma, validacije plaćanja |
+| `wwwroot/` | Build Angular web aplikacije (u gitu je samo `index.html`; na serveru se ne prepisuje deployem) |
+
+Ostalo u korijenu repozitorija: `ApexPerformanceCollection/` (Bruno `.bru` kolekcija zahtjeva po
+domenama), `docs/` (API dokumentacija za klijentske aplikacije), `production-pipeline.yml` i
+`test-pipeline.yml` (stari Azure DevOps pipelineovi iz vremena prije prelaska na GitHub; aktualni
+deploy su GitHub Actions).
+
+---
+
+## 2. Arhitektura
+
+### 2.1 Registracija servisa (`Program.cs`)
+
+- `AddAuthenticationJwtBearer` (FastEndpoints.Security) s ključem iz `JWTSecretKey`, uz dva
+  `JwtBearerEvents`:
+  - `OnMessageReceived` – za putanju chat huba (`ChatHub.Path` = `/api/hubs/chat`) token se čita iz
+    query parametra `access_token` (preglednici ne mogu slati zaglavlja na WebSocket).
+  - `OnTokenValidated` = `UserSessionTokenValidation.ValidateAsync` (vidi 2.3).
+- `AddAuthorization()`, `AddFastEndpoints()`.
+- `AddDbContext<ApexPerformanceContext>` sa SQL Serverom (`ConnectionStrings:DefaultConnection`);
+  `RelationalEventId.ConnectionError` se logira kao upozorenje (klijent koji odustane dok se veza
+  otvara ne smije okinuti alert e-mail).
+- Scoped poslovni servisi: `IAppointmentService`, `IAuthenticationService`, `IClientService`,
+  `ICoachService`, `ICurrentUserService`, `IIngredientService`, `IEmailService`, `IRecipeService`,
+  `IRecurringAppointmentService`, `ITimeSlotService`, `IUserService`, `IPersonalRecordService`,
+  `IPriceListService`, `ShopSettings`, `ShopOrderService`, `ShopPaymentEvents`.
+- Singletoni: `IChatEncryptionService`, `IFcmService`, `INotificationService`,
+  `IUserIdProvider` → `SubClaimUserIdProvider`, Stripe `ProductService` / `PriceService`.
+- `AddSignalR()`, `AddApiRateLimiting()`.
+- Hangfire s SQL Server storageom (shema `hangfire`, `QueuePollInterval` 15 s,
+  `SlidingInvisibilityTimeout` 5 min), server s `WorkerCount = max(broj CPU-a, 2)` i redovima
+  `default`, `critical`.
+- `FirebaseApp.Create` s vjerodajnicom iz datoteke na putanji `Firebase:CredentialsPath`.
+- Serilog se konfigurira iz konfiguracije (`ReadFrom.Configuration`).
+
+### 2.2 Request pipeline
+
+Redoslijed middlewarea kako je u `Program.cs`:
+
+| # | Middleware | Napomena |
+|---|---|---|
+| 1 | `UseCors` | `AllowAnyOrigin`, `AllowAnyMethod`, `AllowAnyHeader` |
+| 2 | `UseRateLimiter` | Politike iz `Extensions/RateLimiting.cs` |
+| 3 | `CancelledRequests` | Zahtjev koji je klijent prekinuo logira se kao informacija i dobiva status `499`, ne kao greška |
+| 4 | `UseFastEndpoints` | Svi endpointi iz `Features/` |
+| 5 | `UseAuthentication`, `UseAuthorization` | |
+| 6 | `MapHub<ChatHub>("/api/hubs/chat")` | SignalR chat |
+| 7 | `UseDeveloperExceptionPage`, `UseSwagger`, `UseSwaggerUI` | **Samo** u `Development` i `Test` okruženju |
+| 8 | `UseStaticFiles` + `MapFallbackToFile("index.html")` | Angular SPA iz `wwwroot` (vidi 2.7) |
+| 9 | `UseSerilogRequestLogging` | Prekinuti zahtjevi → `Warning`; iznimka ili status > 499 → `Error`; inače `Information` |
+| 10 | `AdditionalRequestLogging` | Logira korisnika i tijelo ne-GET zahtjeva (JSON/tekst), polja čije ime sadrži `password`, `token` ili `secret` zamjenjuje s `***`, tijelo skraćuje na 4000 znakova |
+| 11 | `UseHttpsRedirection` | |
+| 12 | `UseHangfireDashboard("/jobs")` | Autorizacija: `HangfireDashboardAuthPolicy` |
+
+Nakon builda `Program.cs` registrira ponavljajuće poslove i jednokratno (pri svakom startu) stavlja u
+red: `AppointmentReminderJob.ScheduleUpcoming`, `IPersonalRecordService.CalculateMissingRecordsAsync`
+i `WorkoutMusclesJob.FillMissingAsync` (vidi [poglavlje 5](#5-pozadinski-poslovi-hangfire)).
+
+### 2.3 Autentikacija (JWT i korisničke sesije)
+
+- **Prijava**: `POST api/authentication/login` (`LoginRequest(Username, Password, RememberMe)`) vraća
+  `LoginResponse(Token)`. Token traje **1 dan**, odnosno **30 dana** uz `RememberMe`
+  (`AuthenticationService.GetTokenExpiration`).
+- Token sadrži uloge (`role`), dozvole (`permissions`), `sub` (id korisnika) i `session_id`
+  (`UserSessionSettings.SessionIdClaim`).
+- **Jedna sesija po korisniku**: prijava opoziva sve ostale aktivne sesije korisnika
+  (`RevokeReason` = `NewLogin`). Webshop ima svoje sesije (`UserSession.Channel` = `Shop`) koje
+  prijava u aplikaciju ne gasi i obrnuto.
+- **Provjera sesije pri svakom zahtjevu** (`UserSessionTokenValidation`): za token s ulogama mora
+  postojati `UserSession` s tim `session_id`, istim korisnikom, `RevokedAt == null` i
+  `ExpiresAt > now`; inače `401`. Tokeni bez uloga (link za postavljanje lozinke, token za Hangfire
+  dashboard) nisu vezani uz sesiju.
+- Odjava (`POST api/authentication/logout`) i opoziv od strane super admina
+  (`POST api/user-sessions/{sessionId}/revoke`) postavljaju `RevokedAt` (`Logout` / `Administrator`).
+- Lozinke se spremaju kao hash (`User.HashPassword`, SHA-512).
+- Linkovi za postavljanje lozinke novim klijentima/trenerima vrijede 72 h
+  (`AuthenticationSettings.SetPasswordLinkValidHours`).
+
+### 2.4 Uloge i dozvole
+
+Uloge (`Constants/UserRoles.cs`): `SuperAdmin`, `Administrator`, `Coach`, `Client`.
+
+Endpoint ograničava pristup na jedan od načina:
+
+| Način | U kodu | Značenje |
+|---|---|---|
+| Uloga | `Roles(UserRoles.X, …)` | Korisnik mora imati jednu od navedenih uloga |
+| Dozvola | `Permissions(UserPermissions.X)` | Token mora sadržavati dozvolu |
+| Anonimno | `AllowAnonymous()` | Bez prijave |
+| (ništa) | – | Bilo koji prijavljeni korisnik; dodatna pravila (npr. "trener vidi samo svoje klijente") provjerava handler |
+
+Dozvole (`Constants/UserPermissions.cs`) su grupirane po domeni: `Appointments`
+(`CanGetAppointments`, `CanCreateAppointment`, `CanUpdateAppointment`, `CanDeleteAppointment`,
+`CanApproveAppointment`, `CanDeclineAppointment`, `CanProgressAppointment`, `CanCancelAppointment`),
+`BodyMeasurements`, `Clients`, `Coaches`, `FunctionalMovementScreens` i `RecurringAppointments`
+(svaka s `CanGet…`, `CanCreate…`, `CanUpdate…`, `CanDelete…`).
+
+Koje dozvole ulaze u token (`AuthenticationService.GetUserPermissions`):
+
+- `SuperAdmin` – sve dozvole iz tablice `Permissions`,
+- `Administrator` – sve osim kategorija `Users`, `UserRoles` i `Administrators`,
+- ostali – dozvole dodijeljene njihovim ulogama preko `RolePermissions` (uređuje super admin kroz
+  `api/permissions/*` i `api/roles/*`).
+
+### 2.5 Rate limiting
+
+`Extensions/RateLimiting.cs` – fiksni prozori **po IP adresi** (`Connection.RemoteIpAddress`;
+forwarded zaglavlja se ne koriste), bez reda čekanja. Endpoint uključuje politiku s
+`RequireRateLimiting(RateLimiting.X)`.
+
+| Politika | Ograničenje | Koristi |
+|---|---|---|
+| `registration` | 5 / 1 h | `POST api/users/register` |
+| `login` | 30 / 5 min | `POST api/authentication/login`, `POST api/shop/login` |
+| `password-reset` | 5 / 15 min | `POST api/authentication/forgot-password` |
+| `chat-messages` | 120 / 1 min | slanje poruka i slika u chatu |
+| `chat-reports` | 10 / 1 h | prijava razgovora |
+| `shop-checkout` | 20 / 10 min | `POST api/shop/checkout` |
+| `shop-promo-check` | 20 / 10 min | provjera promo koda, obavijest o zalihi |
+| `shop-visits` | 60 / 1 min | `POST api/shop/visits` |
+| `shop-contact` | 5 / 1 h | `POST api/shop/contact` |
+| `inquiries` | 5 / 1 h | `POST api/inquiries` |
+
+Dodatno, **globalni limiter** za `/api/users/register`: najviše 50 registracija na sat ukupno (zaštita
+od botneta). Odbijeni zahtjev dobiva `429`, zaglavlje `Retry-After` i tijelo u istom obliku kao ostale
+greške: `{ statusCode: 429, message, errors: { generalErrors: ["1500"] } }`.
+
+### 2.6 FastEndpoints konvencije
+
+- Jedan endpoint = jedna klasa (`Endpoint<TRequest, TResponse>` ili `EndpointWithoutRequest<T>`),
+  najčešće jedna datoteka po endpointu u `Features/<Domena>/`; noviji moduli (Shop, Notifications,
+  Rules, Chat slike, PriceLists) drže više endpointa u jednoj datoteci.
+- Request i response su `record` tipovi u istoj datoteci (npr. `CreateBodyMeasurementRequest`,
+  `CreateBodyMeasurementResponse`).
+- Ruta i pristup se definiraju u `Configure()`: `Post("api/…")`, `Roles(…)` / `Permissions(…)` /
+  `AllowAnonymous()`, `Options(x => x.WithTags("…"))` (Swagger tag), po potrebi
+  `RequireRateLimiting(…)` i `AllowFileUploads()`.
+- Validacija: `Validator<TRequest>` (FluentValidation) u istoj datoteci, npr.
+  `CreateBodyMeasurementValidator`; poruke su kodovi iz `ErrorCodes`.
+- Greške: `ThrowError(ErrorCodes.X)` – klijent dobiva `400` s kodom. Kodovi
+  (`Constants/ErrorCodes.cs`):
+
+| Raspon | Kodovi |
+|---|---|
+| 1000–1099 validacija | `1000` Required, `1001` NotValid, `1002` DuplicatesNotAllowed |
+| 1100–1199 auth | `1100` NotAuthorized, `1101` UnauthorizedAction, `1102` WrongUserNameOrPassword, `1103` NotApproved, `1104` RolesNotProvided |
+| 1200–1299 nije pronađeno / stanje | `1200` NotFound, `1201` AlreadyChanged, `1202` UserNotFound |
+| 1300–1399 konflikt | `1300` AlreadyExists, `1301` UsernameAlreadyExists, `1302` EmailAlreadyExists, `1303` OutOfStock, `1304` PromoCodeInvalid, `1305` PromoCodeNotApplicable |
+| 1400–1499 sustav | `1400` SavingError, `1401` ErrorSendingEmail |
+| 1500–1599 limiti | `1500` TooManyRequests |
+
+- Sporedni posao (e-mail, push) se iz endpointa šalje u Hangfire
+  (`BackgroundJob.Enqueue(...)`), tako da zahtjev ne čeka.
+- Pravila bez baze su izdvojena u `Utilities/` ili `*Rules`/`*Access` klase da bi bila unit
+  testirana (npr. `ClientPackage`, `TrainingSessions`, `ExternalActivityRules`).
+- Swagger UI je dostupan samo u `Development` i `Test` (test health check deploya koristi
+  `/swagger/v1/swagger.json`).
+
+### 2.7 Posluživanje Angular web aplikacije
+
+API poslužuje build Angular aplikacije iz `wwwroot`:
+
+- `UseStaticFiles` s `Cache-Control` po vrsti datoteke:
+  - `index.html` → `no-cache, no-store, must-revalidate`,
+  - datoteke pod `/assets/` i `/media/` → `public, max-age=3600, must-revalidate` (imena se ne
+    mijenjaju između buildova),
+  - ostale (hashirani `main-*.js`, `chunk-*.js`, `styles-*.css`) → `public, max-age=31536000, immutable`.
+- `MapFallbackToFile("index.html")` – sve rute koje nisu API ni statička datoteka vraćaju
+  `index.html` (Angular routing).
+- U csproju je `wwwroot` isključen iz publisha, a deploy ga ne dira (`robocopy /XD wwwroot`): web
+  aplikacija se objavljuje zasebno iz repozitorija `apex-performance-web`.
+
+### 2.8 Ostalo
+
+- **Audit log**: `ApexPerformanceContext.SaveChangesAsync` postavlja `CreatedAt/CreatedBy`,
+  `UpdatedAt/UpdatedBy` za `BaseEntity` (id prijavljenog korisnika iz `ICurrentUserService`) i preko
+  `AuditTrail` zapisuje promjene u `AuditLogs` (`Action`, `EntityType`, `EntityId`, `Changes`…).
+  Neuspjeh pisanja audita ne ruši zahtjev.
+- **Logovi**: Serilog JSON datoteke u folderu `Logs` aplikacije; čita ih `Features/Logs`
+  (`LogFileReader`) i `ErrorAlertJob`.
+- **Hangfire dashboard** (`/jobs`): pristup ima `SuperAdmin` ili nositelj posebnog tokena iz
+  `GET api/background-jobs/dashboard-token` (`/jobs?token=…`, zatim kolačić `jobs_dashboard`,
+  vrijedi 8 h). Token je potpisan ključem izvedenim iz `JWTSecretKey`, pa ne vrijedi za API.
+
+---
+
+## 3. Podatkovni model
+
+### 3.1 Općenito
+
+- `ApexPerformanceContext` (EF Core, SQL Server); konfiguracije se primjenjuju iz assemblyja
+  (`ApplyConfigurationsFromAssembly`), po jedna klasa u `Database/Configurations/`.
+- Većina entiteta nasljeđuje `BaseEntity`: `Id` (Guid), `CreatedAt`, `CreatedBy`, `UpdatedAt`,
+  `UpdatedBy`, `IsDeleted`, `DeletedAt` i metodu `Delete()`.
+- `UserType : BaseEntity` dodaje `UserId` / `User` – osnova za `Administrator`, `Coach`, `Client`.
+- **Soft delete**: brisanje postavlja `IsDeleted = true` i `DeletedAt`. Globalni query filter
+  `!IsDeleted` imaju: `Client`, `Training` (i preko njega `TrainingExercise`), `BodyMeasurement`,
+  `FunctionalMovementScreen`, `MonthlyReview`, `Ingredient`, `DeviceToken` (i preko njega
+  `LiveActivityToken`), `PriceListProduct`. Ostali entiteti s `IsDeleted` filtriraju se u upitima.
+  `ShopProductVariant` ima svoj `IsDeleted` (uklonjene varijante ostaju zbog starih narudžbi).
+- Šifrarnici (`Database/Entities/Catalog`): `AppointmentType`, `AppointmentStatus`,
+  `AppointmentRequestType`, `AppointmentRequestStatus`, `PaymentType`, `PaymentStatus`, `TimeSlot`,
+  `WorkoutType` (`Id`, `Name`, `Description`).
+- Poslovni statusi (`BusinessStatuses`): `Approved`, `Declined`, `InProgress`, `Pending`, `Canceled`.
+
+### 3.2 Korisnici, uloge, dozvole, sesije
+
+| Entitet | Ključna polja | Veze |
+|---|---|---|
+| `User` | `UserName`, `Email`, `Password` (hash), `EmailConfirmed` | 1–N `UserRole`; 1–1 `Administrator` / `Coach` / `Client` |
+| `Role` | `Name`, `Description` | N–N `User` (`UserRole`), N–N `Permission` (`RolePermission`) |
+| `Permission` | `Name`, `Description`, `Category` | N–N `Role` |
+| `UserSession` | `UserId`, `IpAddress`, `UserAgent`, `RememberMe`, `ExpiresAt`, `Channel` (`null` / `Shop`), `RevokedAt`, `RevokeReason` | N–1 `User` |
+| `UserProfilePicture` | `UserId`, `ContentType`, slika u bazi, `UpdatedAt` | 1–1 `User` |
+| `DeviceToken` | `Token` (FCM), `Platform`, `AppVersion`, `BuildNumber`, `OsVersion`, `DeviceModel`, `Language` | N–1 `User` |
+| `LiveActivityToken` | `DeviceTokenId`, `Kind` (`PushToStart` / `Update`), `TrainingId`, `Token` | N–1 `DeviceToken` (cascade) |
+| `UserNotification` | `UserId`, `Type`, `Title`, `Body`, `Data`, `CreatedAt`, `ReadAt` | popis obavijesti u aplikaciji |
+| `AuditLog` | `Timestamp`, `UserId`, `Action`, `EntityType`, `EntityId`, `EntityName`, `Changes` | – |
+
+### 3.3 Klijenti, treneri, administratori
+
+| Entitet | Ključna polja | Veze |
+|---|---|---|
+| `Administrator` | `FirstName`, `LastName` | 1–1 `User` |
+| `Coach` | `FirstName`, `LastName`, `Email`, `Phone` | N–N `Client` (`CoachClient`), N–N `Appointment` (`CoachAppointment`), N–N `TimeSlot` (`CoachTimeSlot`), 1–N `RecurringAppointment` |
+| `Client` | `FirstName`, `LastName`, `Email`, `Phone`, `Credits`, `Plan` | N–N `Coach`, N–N `Appointment` (`ClientAppointment`), N–N `RecurringAppointment` (`ClientRecurringAppointment`), 1–N mjerenja, FMS… |
+| `CoachClient` | `CoachId`, `ClientId` | veza trener–klijent (temelj pristupa i chata) |
+
+`Client.Plan` (`ClientPlans`): `PrivateCoaching`, `OnlineCoaching`, `Membership`. O planu ovisi koje
+vježbe klijent vidi (`WorkoutPlanAccess`: individualni treninzi – samo mobilnost i istezanje; online
+coaching – sve; membership – nijedna) i traže li se pravila suradnje (`Rules`).
+
+**Krediti (paket treninga)**: `Client.Credits` je broj preostalih treninga. Postavlja ga
+administrator/trener kroz `PUT api/clients/{id}`; odobravanje termina skida 1 kredit po klijentu
+(`ClientService.RemoveClientsCredits`). Pri 1 preostalom kreditu šalje se e-mail
+`LowCreditsAlertEmail`, pri 0 `NoCreditsEmail`, uz push `package_reminder` (`PackageReminderJob`).
+`ClientPackage` računa "odrađeno ovaj mjesec" za početni ekran aplikacija.
+
+### 3.4 Termini, slotovi, zahtjevi, ponavljajući termini
+
+| Entitet | Ključna polja | Veze |
+|---|---|---|
+| `TimeSlot` (šifrarnik) | `Day` (`DayOfWeek`), `StartTime`, `EndTime` | N–N `Coach` (`CoachTimeSlot`, s `IsActive`) |
+| `Appointment` | `StartTime`, `EndTime`, `AppointmentTypeId`, `AppointmentStatusId`, `TimeSlotId`, `AppointmentLocationId?` | N–N `Client`, N–N `Coach` |
+| `AppointmentLocation` | `Name`, `Address`, `Latitude`, `Longitude`, `GoogleMapsUrl` | 1–N `Appointment` |
+| `AppointmentRequest` | `ClientId`, `AppointmentId`, `AppointmentRequestTypeId`, `AppointmentRequestStatusId`, `Comment` | zahtjev klijenta (pridruživanje, otkazivanje) |
+| `RecurringAppointment` | `CoachId`, `TimeSlotId`, `AppointmentTypeId`, `IsActive` | N–N `Client` (`ClientRecurringAppointment`) |
+
+Tijek: klijent traži termin (status `Pending`) ili se pridružuje / traži otkazivanje
+(`AppointmentRequest`); trener ili administrator odobrava/odbija; `DeclineExpiredRequestsJob`
+automatski odbija zahtjeve na koje nitko nije odgovorio prije početka termina. Ponavljajući termini
+generiraju termine sljedećeg tjedna (`GET api/recurring-appointments/generate-next-week`), a klijenti
+dobivaju e-mail s tjednim rasporedom.
+
+### 3.5 Treninzi, vježbe, predlošci, rekordi
+
+| Entitet | Ključna polja | Veze |
+|---|---|---|
+| `Workout` | `Name`, `Description`, `ThumbnailUrl`, `VideoUrl`, `Muscles`, `SecondaryMuscles`, `IsTimed`, `PaceType`, `Category` | N–N `WorkoutType` (`WorkoutWorkoutType`) |
+| `WorkoutType` (šifrarnik) | `Name`, `Description` | |
+| `FavoriteWorkout` | `UserId`, `WorkoutId` | omiljene vježbe po korisniku |
+| `Training` | `Name`, `Date`, `Note`, `IsCompleted`, `CompletedAt`, `StartedAt`, `EndedAt`, `HeartRateMin/Max/Average`, `HeartRateSource`, `SessionId` | N–1 `Client`, 1–N `TrainingExercise` |
+| `TrainingExercise` | `WorkoutId`, `Order`, `Note`, `IsSupersetWithPrevious` | 1–N `TrainingExerciseSet` |
+| `TrainingExerciseSet` | `Order`, `Reps`, `Weight`, `IsDropSet`, `DurationSeconds`, `DistanceMeters` | |
+| `TrainingTemplate` (+ `TrainingTemplateExercise`, `TrainingTemplateExerciseSet`) | ista struktura kao trening | dodjeljuje se klijentima |
+| `PersonalRecord` | `ClientId`, `WorkoutId`, `TrainingId`, `Type`, `Value`, `Weight`, `Reps`, `AchievedAt` | računa `PersonalRecordService` |
+| `ExternalActivity` | `ClientId`, `Source`, `SourceApp`, `ExternalId`, `ActivityType`, `StartedAt`, `EndedAt`, `DurationSeconds`, `DistanceMeters`, `ActiveEnergyKcal`, `Avg/MaxHeartRate` | aktivnosti iz Apple Health / Health Connect |
+
+`SessionId` povezuje treninge klijenata koji treniraju u isto vrijeme s trenerom (`TrainingSessions`).
+
+### 3.6 Praćenje klijenta
+
+| Entitet | Ključna polja |
+|---|---|
+| `BodyMeasurement` | `Height`, `Weight`, `Shoulders`, `Chest`, `UpperArm`, `Waist`, `Thigh`, `Calves`, `Glutes`, `ClientId` |
+| `FunctionalMovementScreen` | `DeepSquat`, `HurdleStep`, `InLineLunge`, `ActiveStraightLegRaise`, `TrunkStabilityPushUp`, `RotaryStability`, `ShoulderMobility`, `XTest`, `Description`, `ClientId` |
+| `ClientGoal` | `Goal`, `CurrentBlock`, `Focus`, `NextAssessment`, `NextAssessmentDate`, `ClientId` |
+| `MonthlyReview` | `Year`, `Month`, `Content`, `ClientId` (jedan po klijentu i mjesecu) |
+| `RulesAcceptance` | `ClientId`, `UserId`, `Document`, `Version`, `AcceptedAt`, `IpAddress`, `UserAgent`, `GuardianName`, `IndependentTravelApproved` |
+
+### 3.7 Prehrana
+
+| Entitet | Ključna polja |
+|---|---|
+| `Recipe` | `Name`, `Content`, `PreparationMinutes`, `CookingMinutes`; N–N `Ingredient` (`RecipeIngredient`: `Quantity`, `MeasurementUnitId`) |
+| `Ingredient` | `Name`, `Calories` |
+| `MeasurementUnit` | `Name`, `Symbol` |
+
+### 3.8 Chat
+
+| Entitet | Ključna polja |
+|---|---|
+| `ChatConversation` | `CoachId`, `ClientId`, `IsEnabled`, `IsBlockedByClient`, `LastMessageAt` |
+| `ChatMessage` | `ConversationId`, `SenderUserId`, `Type`, `EncryptedContent`, `KeyId`, `CreatedAt`, `ReadAt`, podaci o privitku, `WorkoutId` |
+| `ChatAttachment` | `ConversationId`, `ContentType`, `KeyId`, kriptirani sadržaj |
+
+Sadržaj poruka i slika je kriptiran (AES-256-GCM, vidi 6.5).
+
+### 3.9 Plaćanja i proizvodi (ReViv Plus / stari shop)
+
+| Entitet | Ključna polja |
+|---|---|
+| `Product` | `Name`, `Description`, `Price`, `IsActive`; 1–N `ProductImage` (`Source` – datoteka u `Uploads/Products/...`) |
+| `Payment` | `Price`, `Quantity`, podaci kupca, `PaymentTypeId`, `PaymentStatusId`; N–N `Product` (`PaymentProduct`) |
+| `PriceListProduct` | `StripeProductId`, `Code`, `Brand`, `NetQuantity`, `UnitOfMeasure`, `Barcode`, `Category`, `AnchorPrice`, `SortOrder` |
+| `PriceListFile` | `FileName`, `Content` (CSV), `PublishedAt`, `Reason`, `PricesJson` |
+
+### 3.10 Webshop (`shop.apex-performance.fit`)
+
+| Entitet | Ključna polja |
+|---|---|
+| `ShopProduct` | `Name`, `Slug`, `Description`, `Category`, `Gender`, `Price`, `IsActive`, `SortOrder`, `Keywords`, `RelatedProductIds` |
+| `ShopProductVariant` | `ProductId`, `Size`, `Color`, `Stock`, `SortOrder`, `IsDeleted` |
+| `ShopProductImage` | `ProductId`, `ContentType`, `Data` (slika u bazi), `SortOrder` |
+| `ShopOrder` | `Number`, `Status`, podaci kupca, `Subtotal`, `PromoCode`, `Discount`, `CustomerUserId`, `ClientDiscountPercent`, `ShippingPrice`, `Total`, `StripeSessionId`, `StripePaymentIntentId`, BoxNow paketomat i `BoxNowParcelId`, `HasStockIssue`, `PaidAt`, `ShippedAt`, povrati i sporovi |
+| `ShopOrderItem` | `OrderId`, `VariantId`, `ProductName`, `VariantName`, `UnitPrice`, `UnitDiscount`, `Quantity` |
+| `ShopPromoCode` (+ `ShopPromoCodeProduct`) | `Code`, `DiscountType`, `DiscountValue`, `ValidFrom`, `ValidUntil`, `MaxUses`, `IsActive`, `Note` |
+| `ShopStockMovement` | `VariantId`, `Change`, `StockAfter`, `Reason`, `Note`, `OrderId` |
+| `ShopStockAlert` | `VariantId`, `Email`, `NotifiedAt` |
+| `ShopFavorite` | `UserId`, `ProductId`, `Size`, `Color` |
+| `ShopConfig` | `ShippingPrice`, `FreeShippingFrom`, `ClientDiscountPercent`, `NotificationEmail` |
+| `ShopStripeEvent` | `Id`, `Type`, `ReceivedAt` (idempotentnost webhooka) |
+| `ShopVisitDay` | `Date`, `Path`, `Count` (statistika posjeta) |
+
+### 3.11 Migracije
+
+- EF Core migracije su u `Database/Migrations` (prva `20250627082856_Init00`, zadnja u vrijeme
+  pisanja `20261203140412_Added external activities`; snapshot `ApexPerformanceContextModelSnapshot`).
+  Jedna stara migracija (`20250828165828_RemovedCoachManyToMany00`) je isključena iz kompilacije u
+  csproju.
+- `ApexPerformanceContextFactory` (design-time) čita `DefaultConnection` iz lokalnog
+  `appsettings.{Environment}.json` / `appsettings.json`, a ako ih nema koristi placeholder – u CI-ju
+  `dotnet ef … --connection` ionako postavlja pravi connection string.
+- Nova migracija lokalno:
+
+  ```bash
+  dotnet ef migrations add "Opis promjene" \
+    --project src/ApexPerformance.API --startup-project src/ApexPerformance.API \
+    --context ApexPerformanceContext --output-dir Database/Migrations
+  ```
+
+- Migracije se **automatski primjenjuju pri deployu** (`dotnet ef database update`, vidi
+  [Deploy](#9-deploy)) – i na testu i na produkciji. Spajanje promjene sheme u `production` mijenja
+  živu bazu nakon odobrenja deploya; migracije moraju biti ispravne i reverzibilne.
+- Migracija `Enabled read committed snapshot` uključuje `READ_COMMITTED_SNAPSHOT` na bazi.
+
+---
+
+## 4. Moduli (Features)
+
+Oznake u stupcu **Pristup**:
+
+- `SA` = `SuperAdmin`, `Admin` = `Administrator`, `Coach`, `Client` – uloge (`Roles(...)`),
+- `perm: X` – dozvola `UserPermissions.X`,
+- `prijavljen` – bilo koji prijavljeni korisnik (handler filtrira po ulozi/vlasništvu),
+- `anonimno` – `AllowAnonymous()`,
+- `RL: x` – rate limit politika.
+
+Sve rute počinju s `api/`. Ukupno 237 endpointa.
+
+### 4.1 Administrators
+
+Upravljanje administratorskim računima.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/administrators` | SA |
+| POST | `api/administrators` | SA |
+| PUT | `api/administrators/{id}` | SA |
+| DELETE | `api/administrators/{id}` | SA |
+
+### 4.2 Appointments
+
+Termini, njihovi zahtjevi, statusi, tipovi, lokacije i ponavljajući termini. Odobravanje termina
+skida kredite i šalje e-mail/push klijentima.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/appointments` | prijavljen |
+| GET | `api/appointments/all` | prijavljen |
+| GET | `api/appointments/by-day` | SA, Admin |
+| GET | `api/appointments/status` | SA, Admin |
+| GET | `api/appointments/my-requests` | Client |
+| GET | `api/appointments/occupied` | Client |
+| POST | `api/appointments` | perm: `CanCreateAppointment` |
+| DELETE | `api/appointments/{id}` | perm: `CanDeleteAppointment` |
+| GET | `api/appointments/approve/{id}` | perm: `CanApproveAppointment` |
+| GET | `api/appointments/decline/{id}` | perm: `CanDeclineAppointment` |
+| GET | `api/appointments/progress/{id}` | perm: `CanProgressAppointment` |
+| GET | `api/appointments/cancel/{id}` | perm: `CanCancelAppointment` |
+| POST | `api/appointments/join/{id}` | prijavljen |
+
+**AppointmentRequests** (zahtjevi za pridruživanje / otkazivanje):
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/appointment-requests` | prijavljen |
+| GET | `api/appointment-requests/pending` | prijavljen |
+| GET | `api/appointment-requests/join/{id}` | prijavljen |
+| POST | `api/appointment-requests/cancelation/{id}` | prijavljen |
+| GET | `api/appointment-requests/approve/{id}` | SA, Admin, Coach |
+| GET | `api/appointment-requests/decline/{id}` | SA, Admin, Coach |
+
+**AppointmentStatuses, AppointmentTypes, AppointmentLocations**:
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET / POST | `api/appointment-statuses` | SA, Admin |
+| PUT | `api/appointment-statuses/{id}` | SA, Admin |
+| GET | `api/appointment-types` | prijavljen |
+| POST | `api/appointment-types` | SA, Admin |
+| PUT | `api/appointment-types/{id}` | SA, Admin |
+| GET / POST | `api/appointment-locations` | SA |
+| PUT / DELETE | `api/appointment-locations/{id}` | SA (brisanje je soft delete) |
+
+**RecurringAppointments**:
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/recurring-appointments` | prijavljen |
+| POST | `api/recurring-appointments` | perm: `CanCreateRecurringAppointment` |
+| PUT / DELETE | `api/recurring-appointments/{id}` | SA, Admin, Coach |
+| GET | `api/recurring-appointments/{id}/activity` | SA, Admin, Coach |
+| GET | `api/recurring-appointments/generate-next-week` | Coach |
+
+### 4.3 AuditLogs
+
+Povijest promjena (tko je što promijenio i kada).
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/audit-logs` | SA |
+
+### 4.4 Authentication
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| POST | `api/authentication/login` | anonimno, RL: `login` |
+| POST | `api/authentication/logout` | prijavljen (gasi sesiju tokena) |
+| POST | `api/authentication/forgot-password` | anonimno, RL: `password-reset` |
+| POST | `api/authentication/change-username` | prijavljen |
+| GET | `api/authentication/mail-confirmation` | prijavljen |
+
+### 4.5 BackgroundJobs
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/background-jobs/dashboard-token` | SA (token za `/jobs`) |
+
+### 4.6 BodyMeasurements
+
+Mjerenja tijela klijenta; klijent dobiva push (`body_measurement`) osim ako `NotifyClient` nije
+`false`. Visina se traži samo kod prvog mjerenja.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/body-measurements` | prijavljen |
+| POST | `api/body-measurements` | perm: `CanCreateBodyMeasurement` |
+| PUT | `api/body-measurements/{id}` | perm: `CanUpdateBodyMeasurement` |
+| DELETE | `api/body-measurements/{id}` | perm: `CanDeleteBodyMeasurement` |
+
+### 4.7 Chat
+
+Chat trener ↔ klijent (samo između povezanih trenera i klijenata; administratori ne čitaju
+razgovore). Poruke se šalju REST-om, a isporučuju uživo preko SignalR huba. Detalji u
+`docs/CHAT_API.md`.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/chat/contacts` | Coach, Client |
+| GET | `api/chat/conversations` | Coach, Client |
+| POST | `api/chat/conversations` | Coach (uključi/isključi chat s klijentom) |
+| POST | `api/chat/conversations/start` | Client |
+| GET | `api/chat/conversations/{id}/messages` | Coach, Client |
+| POST | `api/chat/conversations/{id}/messages` | Coach, Client, RL: `chat-messages` |
+| POST | `api/chat/conversations/{id}/images` | Coach, Client, RL: `chat-messages`, upload |
+| GET | `api/chat/conversations/{id}/attachments/{attachmentId}` | Coach, Client |
+| POST | `api/chat/conversations/{id}/read` | Coach, Client |
+| POST | `api/chat/conversations/{id}/block` | Client |
+| POST | `api/chat/conversations/{id}/report` | Coach, Client, RL: `chat-reports` |
+| GET | `api/chat/unread-count` | Coach, Client |
+
+### 4.8 ClientGoals
+
+Cilj i plan klijenta; klijent dobiva push (`client_goal`) pri promjeni.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/client-goals/{clientId}` | SA, Admin, Coach |
+| GET | `api/client-goals/my` | Client |
+| PUT | `api/client-goals/{clientId}` | SA, Admin, Coach |
+
+### 4.9 Clients
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/clients` | SA, Admin, Coach |
+| GET | `api/clients/current-client` | prijavljen (podaci prijavljenog klijenta, paket) |
+| GET | `api/clients/credits` | SA, Admin |
+| GET | `api/clients/coach/{id}` | SA, Admin, Coach |
+| POST | `api/clients/coaches` | perm: `CanGetClients` |
+| POST | `api/clients` | perm: `CanCreateClient` |
+| PUT | `api/clients/{id}` | perm: `CanUpdateClient` (uključuje kredite) |
+| DELETE | `api/clients/{id}` | perm: `CanDeleteClient` |
+
+### 4.10 Coaches
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/coaches/all` | SA, Admin |
+| GET | `api/coaches/client` | prijavljen (treneri prijavljenog klijenta) |
+| GET | `api/coaches/current-coach` | prijavljen |
+| POST | `api/coaches` | SA, Admin |
+| PUT / DELETE | `api/coaches/{id}` | SA, Admin |
+| POST | `api/coaches/{id}/assign-clients` | SA, Admin |
+
+### 4.11 Dashboard
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/dashboard/today` | SA, Admin, Coach (pregled dana) |
+| GET | `api/statistics/administrator` | SA, Admin |
+| GET | `api/statistics/client-report` | prijavljen |
+
+### 4.12 ExternalActivities
+
+Aktivnosti koje telefon klijenta pročita iz Apple Health / Health Connect. Spremaju se po
+`ExternalId` (ponovno slanje ažurira). Aktivnost koja pokriva više od pola označenog vremena Apex
+treninga smatra se tim treningom.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/external-activities` | prijavljen (klijent svoje, trener svojih klijenata, admin sve) |
+| PUT | `api/external-activities` | Client |
+| DELETE | `api/external-activities/{id}` | Client |
+
+### 4.13 Fcm
+
+Registracija FCM tokena uređaja i slanje obavijesti.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| POST | `api/fcm-tokens` | prijavljen |
+| GET | `api/fcm-tokens` | SA, Admin |
+| POST | `/api/notifications/send` | prijavljen |
+
+### 4.14 FunctionalMovementScreens
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/functional-movement-screens` | prijavljen |
+| POST | `api/functional-movement-screens` | SA, Admin, Coach |
+| PUT | `api/functional-movement-screens/{id}` | SA, Admin, Coach |
+| DELETE | `api/functional-movement-screens/{id}` | perm: `CanDeleteFunctionalMovementScreen` |
+
+### 4.15 Ingredients, MeasurementUnits, Recipes (prehrana)
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET / POST | `api/ingredients` | prijavljen |
+| PUT | `api/ingredients/{id}` | prijavljen |
+| DELETE | `api/ingredients/{id}` | SA |
+| GET / POST | `api/measurement-units` | prijavljen |
+| PUT | `api/measurement-units/{id}` | prijavljen |
+| DELETE | `api/measurement-units/{id}` | SA |
+| GET / POST | `api/recipes` | prijavljen |
+| PUT | `api/recipes/{id}` | prijavljen |
+
+(`Recipes/DeleteRecipe.cs` je prazna klasa, endpoint za brisanje recepta ne postoji.)
+
+### 4.16 Inquiries
+
+Upit za online ili individualni coaching s landing stranice web aplikacije; šalje se na e-mail
+studija (`Inquiries:Email`), odgovor ide izravno posjetitelju.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| POST | `api/inquiries` | anonimno, RL: `inquiries` |
+
+### 4.17 LiveActivities
+
+ActivityKit tokeni iPhonea za Live Activity treninga (vidi `docs/LIVE_ACTIVITY_PUSH.md`).
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| PUT | `api/live-activity-tokens` | prijavljen |
+| POST | `api/live-activity-tokens/remove` | prijavljen |
+
+### 4.18 Logs
+
+Čitanje Serilog datoteka iz foldera `Logs` (greške grupirane po uzroku, svi zapisi jednog zahtjeva).
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/logs` | SA |
+| GET | `api/logs/request` | SA |
+
+### 4.19 MonthlyReviews
+
+Mjesečni osvrt trenera za klijenta (jedan po klijentu i mjesecu); klijent dobiva push
+(`monthly_review`).
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/monthly-reviews` | prijavljen |
+| PUT | `api/monthly-reviews` | SA, Admin, Coach |
+| DELETE | `api/monthly-reviews/{id}` | SA, Admin, Coach |
+
+### 4.20 Notifications
+
+Popis obavijesti u aplikaciji (zadnjih 100). Vidi `docs/NOTIFICATIONS_API.md`.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/notifications` | prijavljen |
+| GET | `api/notifications/unread-count` | prijavljen |
+| POST | `api/notifications/{id}/read` | prijavljen |
+| POST | `api/notifications/read-all` | prijavljen |
+| DELETE | `api/notifications/read` | prijavljen (briše pročitane) |
+
+### 4.21 Payments
+
+Stripe Checkout sesije (Apex Performance i ReViv Plus Stripe račun).
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| POST | `api/payments` | anonimno |
+| POST | `api/payments/reviv-plus` | anonimno |
+| GET | `api/payments/checkout-session/{sessionId}` | anonimno |
+
+### 4.22 Permissions, Roles, Users
+
+Upravljanje korisnicima, ulogama i dozvolama – samo super admin (osim registracije).
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/permissions` | SA |
+| POST / DELETE | `api/permissions/{roleId}` | SA (dodaj / ukloni dozvole ulozi) |
+| GET / POST | `api/roles` | SA |
+| PUT / DELETE | `api/roles/{id}` | SA |
+| GET | `api/roles/{id}/permissions` | SA |
+| POST | `api/roles/add-user` | SA |
+| GET / POST | `api/users` | SA |
+| PUT / DELETE | `api/users/{id}` | SA |
+| GET | `api/users/{id}/roles` | SA |
+| POST | `api/users/register` | anonimno, RL: `registration` (+ globalni limit) |
+| POST | `api/users/reset-password` | prijavljen |
+
+Registracija šalje dobrodošlicu korisniku i obavijest studiju (`NewRegistrationEmail`) kroz Hangfire.
+
+### 4.23 PersonalRecords
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/personal-records` | SA, Admin, Coach, Client (klijent samo svoje) |
+
+### 4.24 PriceLists (ReViv Plus cjenik)
+
+Dnevni cjenik ReViv Plus webshopa (CSV s trenutnim i baznim cijenama iz Stripea), objavljuje se
+automatski i pri promjeni cijene u Stripeu.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/price-lists/reviv-plus` | anonimno (cjenici zadnjih 30 dana) |
+| GET | `api/price-lists/reviv-plus/files/{fileName}` | anonimno |
+| GET / PUT | `api/price-lists/reviv-plus/products` | SA, Admin |
+| POST | `api/price-lists/reviv-plus/publish` | SA, Admin |
+| POST | `api/price-lists/reviv-plus/stripe-webhook` | anonimno (Stripe potpis) |
+
+### 4.25 Products (ReViv Plus proizvodi)
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/products` | SA, Admin |
+| POST | `api/products` | SA, Admin, upload (slike u `Uploads/Products`) |
+| PUT / DELETE | `api/products/{id}` | SA, Admin |
+| GET | `api/products/{id}/activity` | SA, Admin |
+| GET | `api/products/public` | anonimno |
+| POST | `api/products/stripe` | anonimno (proizvodi i cijene iz Stripea) |
+
+### 4.26 Profile
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET / PUT | `api/profile` | prijavljen |
+| GET / PUT / DELETE | `api/profile/picture` | prijavljen (PUT je upload; tip slike se prepoznaje iz sadržaja) |
+| GET | `api/users/{userId}/picture` | prijavljen |
+
+### 4.27 Rules
+
+Prihvaćanje pravila suradnje za individualne treninge (`PrivateCoaching`). Vidi `docs/RULES_API.md`.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/rules` | Client |
+| POST | `api/rules/accept` | Client |
+| GET | `api/rules/acceptances` | SA, Admin, Coach |
+
+### 4.28 ShippingProviders (BoxNow)
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/shipping-providers/box-now/reviv-plus/create-order/{sessionId}` | anonimno |
+
+Nakon plaćene Stripe sesije kreira BoxNow dostavu, e-mailom šalje PDF naljepnicu i podsjetnik za
+fiskalizaciju (`FiscalizationReminderEmail`).
+
+### 4.29 Shop (webshop)
+
+Webshop s varijantama (veličina, boja) i zalihom, plaćanje Stripe Checkoutom, dostava u BoxNow
+paketomat. Administracija: `SuperAdmin` i `Administrator` (`ShopAdmin.Roles`). Vidi
+`docs/SHOP_API.md`.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/shop/products`, `api/shop/products/{slug}`, `api/shop/images/{id}`, `api/shop/settings` | anonimno |
+| POST | `api/shop/checkout` | anonimno, RL: `shop-checkout` |
+| POST | `api/shop/promo-codes/check` | anonimno, RL: `shop-promo-check` |
+| GET | `api/shop/orders/{id}` | anonimno (uz `sessionId`) |
+| POST | `api/shop/stock-alerts` | anonimno, RL: `shop-promo-check` |
+| POST | `api/shop/contact` | anonimno, RL: `shop-contact` |
+| POST | `api/shop/visits` | anonimno, RL: `shop-visits` |
+| GET | `api/shop/share/{slug}`, `api/shop/sitemap.xml` | anonimno |
+| POST | `api/shop/stripe/webhook` | anonimno (Stripe potpis) |
+| POST | `api/shop/login` | anonimno, RL: `login` (račun aplikacije, zasebna shop sesija) |
+| GET | `api/shop/me`, `api/shop/my-orders` | prijavljen |
+| GET / PUT / DELETE | `api/shop/favorites`, `api/shop/favorites/{productId}` | prijavljen |
+| POST | `api/shop/favorites/merge` | prijavljen |
+| GET / POST | `api/shop/admin/products` | SA, Admin |
+| PUT / DELETE | `api/shop/admin/products/{id}` | SA, Admin |
+| POST / PUT | `api/shop/admin/products/{id}/images` | SA, Admin |
+| DELETE | `api/shop/admin/products/{id}/images/{imageId}` | SA, Admin |
+| GET | `api/shop/admin/orders` | SA, Admin |
+| PUT | `api/shop/admin/orders/{id}/status` | SA, Admin |
+| GET / POST | `api/shop/admin/promo-codes` | SA, Admin |
+| PUT / DELETE | `api/shop/admin/promo-codes/{id}` | SA, Admin |
+| GET | `api/shop/admin/stock` | SA, Admin |
+| POST | `api/shop/admin/stock/{variantId}` | SA, Admin |
+| GET | `api/shop/admin/stock/{variantId}/movements` | SA, Admin |
+| GET / PUT | `api/shop/admin/settings` | SA, Admin |
+| GET | `api/shop/admin/stats` | SA, Admin |
+
+Checkout uvijek provjerava cijene i zalihu u bazi (nikad ne vjeruje pregledniku), sprema narudžbu u
+stanju čekanja i otvara Stripe Checkout. Klijenti studija prijavljeni u shop dobivaju popust
+(`ShopConfig.ClientDiscountPercent`).
+
+### 4.30 TimeSlots
+
+Vremenski slotovi i dostupnost trenera.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/time-slots` | Coach |
+| GET | `api/time-slots/all` | SA, Admin |
+| POST | `api/time-slots` | SA, Admin, Coach |
+| POST | `api/time-slots/coach` | SA, Admin |
+| POST | `api/time-slots/available` | prijavljen |
+| GET | `api/time-slots/recurring/available/{id}` | prijavljen |
+| GET | `api/time-slots/{timeSlotId}/coach/{coachId}/activity` | SA, Admin, Coach |
+
+### 4.31 TrainingTemplates
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET / POST | `api/training-templates` | SA, Admin, Coach |
+| PUT / DELETE | `api/training-templates/{id}` | SA, Admin, Coach |
+| POST | `api/training-templates/{id}/assign` | SA, Admin, Coach (kreira trening za svakog klijenta) |
+
+### 4.32 Trainings
+
+Treninzi klijenata. Kreiranje i izmjena šalju klijentu push (`training`), start/kraj pokreću Live
+Activity i podsjetnik za završetak. Vidi `docs/TRAININGS_API.md` i `docs/TRAINING_HEART_RATE_API.md`.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/trainings` | prijavljen |
+| GET | `api/trainings/{id}/session` | prijavljen |
+| POST | `api/trainings` | SA, Admin, Coach |
+| PUT / DELETE | `api/trainings/{id}` | SA, Admin, Coach |
+| PUT | `api/trainings/{id}/completion` | SA, Admin, Coach |
+| PUT | `api/trainings/{id}/times` | SA, Admin, Coach |
+| PUT | `api/trainings/{id}/heart-rate` | Client |
+
+### 4.33 UserSessions
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/user-sessions` | SA, Coach (trener samo svoje klijente) |
+| GET | `api/user-sessions/{userId}` | SA, Coach |
+| POST | `api/user-sessions/{sessionId}/revoke` | SA |
+
+### 4.34 Workouts
+
+Vježbe, tipovi vježbi, favoriti, prijedlozi i uvoz iz Excela (uvoz se obrađuje u Hangfireu, uz
+prijevod preko Google Translatea i e-mail sa sažetkom; jezici HR, EN, IT). Vidi
+`docs/WORKOUT_CATEGORIES_API.md`, `docs/WORKOUT_MUSCLES_API.md`, `docs/SUGGESTED_WORKOUTS_API.md`.
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/workouts` | prijavljen (klijent prema planu) |
+| GET | `api/workouts/{id}` | prijavljen |
+| POST | `api/workouts` | SA, Admin, Coach |
+| PUT / DELETE | `api/workouts/{id}` | SA, Admin, Coach |
+| GET | `api/workouts/suggested` | SA, Admin, Coach |
+| POST | `api/workouts/guess-muscles` | SA, Admin, Coach |
+| POST | `api/workouts/import` | SA, Admin, Coach, upload |
+| PUT / DELETE | `api/workouts/{id}/favorite` | prijavljen |
+| GET | `api/workout-types` | prijavljen |
+| POST | `api/workout-types` | SA, Admin |
+| PUT / DELETE | `api/workout-types/{id}` | SA, Admin |
+
+### 4.35 Ostalo
+
+| Metoda | Ruta | Pristup |
+|---|---|---|
+| GET | `api/test` | SA (`Features/RunTest.cs`) |
+
+---
+
+## 5. Pozadinski poslovi (Hangfire)
+
+Hangfire koristi SQL Server (shema `hangfire`), redove `default` i `critical`, dashboard na `/jobs`.
+Ponavljajući poslovi se registriraju u `Program.cs` pri svakom startu (`RecurringJob.AddOrUpdate`).
+Vremena su po hrvatskom vremenu (`Europe/Zagreb` / `Central European Standard Time`) gdje je tako
+navedeno.
+
+### 5.1 Ponavljajući poslovi
+
+| Posao (Job ID) | Cron | Vremenska zona | Što radi |
+|---|---|---|---|
+| `DeclineExpiredRequestsJob` (`decline-expired-requests`) | `0,30 5-20 * * *` | HR | Odbija neodgovorene zahtjeve čiji je termin počeo (termini `Pending`, zahtjevi za otkazivanje/pridruživanje `Pending` ili `InProgress`) |
+| `DeclineExpiredRequestsJob` (`decline-expired-requests-21h`) | `0 21 * * *` | HR | Isto, zadnje pokretanje u danu |
+| `MonthlyReviewReminderJob` (`monthly-review-reminder`) | `0 9 25,28 * *` | HR | Push trenerima za klijente bez mjesečnog osvrta za tekući mjesec (`monthly_review_reminder`) |
+| `ErrorAlertJob` (`error-alerts`) | `*/10 * * * *` | UTC | E-mail s novim greškama iz `Logs` (i neuspjelih noćnih backupa, izvor `ApexBackup`); najviše jedan e-mail po pokretanju, do 20 stavki; ignorira prekinute zahtjeve. Uključen izvan `Development`/`Test` osim ako `ErrorAlerts:Enabled` kaže drukčije |
+| `ShopOrderSyncJob` (`shop-order-sync`) | `*/5 * * * *` | UTC | Potvrđuje plaćene shop narudžbe čiji kupac se nije vratio u shop i otkazuje istekle checkoute |
+| `PriceListJob` (`reviv-plus-price-list`) | `30 7 * * *` | HR | Objavljuje dnevni ReViv Plus cjenik |
+| `PriceListJob` (`reviv-plus-price-list-check`) | `45 7 * * *` | HR | Ako cjenik još nije objavljen, šalje alert e-mail (`PriceList:ReVivPlus:AlertEmail`) |
+
+### 5.2 Jednokratni / odgođeni poslovi
+
+| Posao | Kada | Što radi |
+|---|---|---|
+| `AppointmentReminderJob` | 2 h prije odobrenog termina | Push klijentima (`appointment_reminder`). Jedan posao po terminu, nova satnica zamjenjuje stari; pri startu `ScheduleUpcoming` zakazuje podsjetnike koji nedostaju |
+| `TrainingEndReminderJob` | 1 h nakon starta treninga | Push treneru koji je pokrenuo trening, ako još traje (`training_end_reminder`); trening se ne završava automatski |
+| `LiveActivityPushJob` | Nakon starta, kraja, izmjene ili brisanja treninga | Start/update/end Live Activityja na iPhoneima klijenta i trenera |
+| `TrainingNotificationJob` | Trener doda/izmijeni trening | Push klijentu (`training`) |
+| `PackageReminderJob` | Uz e-mail o niskim/nultim kreditima | Push `package_reminder` ("Paket uskoro istječe" / "Paket je istekao") |
+| `EmailJob` (`IEmailJob`) | Na zahtjev | Slanje e-maila dobrodošlice |
+| `WorkoutMusclesJob.FillMissingAsync` | Pri startu | Popunjava mišiće vježbi dodanih prije uvođenja mišića (pogađa iz naziva) |
+| `IPersonalRecordService.CalculateMissingRecordsAsync` | Pri startu | Računa osobne rekorde za treninge prije uvođenja rekorda |
+| Ostalo iz endpointa | Na zahtjev | E-mailovi (registracija, krediti, uvoz vježbi…), push mjerenja/ciljeva/osvrta, obrada uvoza vježbi |
+
+---
+
+## 6. Obavijesti i e-mail
+
+### 6.1 EmailService
+
+`Services/Implementation/EmailService.cs` (`IEmailService`) šalje e-mail preko **MailKit SMTP**
+klijenta (postavke `MailConfiguration:Host`, `Port`, `Username`, `Password`, pošiljatelj
+`MailConfiguration:FromName` / `FromAddress`). Predlošci se čitaju iz foldera `Templates`
+(kopiraju se u output i publish), a placeholderi `{{Ime}}` zamjenjuju se `string.Replace`-om.
+Linkovi se grade iz `WebAppUrl` (npr. `/authentication/reset-password?token=…`, `/admin/dashboard`).
+
+Metode: `SendAppointmentStatus`, `SendAppointmentRequestEmail`, `SendForgotPasswordEmail`,
+`SendWelcomeEmail`, `SendResetPasswordEmail`, `SendCredentialsEmail`, `SendCancelationRequest`,
+`SendJoinRequest`, `SendWeekAppointmentsSchedule`, `SendLowCreditsAlertEmail`, `SendNoCreditsEmail`,
+`SendJoinedAppointmentEmail`, `SendBoxNowPdfLabel`, `SendFiscalizationReminderEmail`,
+`SendWorkoutsImportFinishedEmail`, `SendErrorAlertEmail`, `SendShopEmail` (HTML generiran u kodu,
+`ShopEmails`; opcionalni reply-to i privitak), `SendInquiryEmail`, `SendNewRegistrationEmail`,
+`SendPriceListAlertEmail`.
+
+### 6.2 Predlošci (`Templates/`)
+
+| Predložak | Placeholderi | Kada |
+|---|---|---|
+| `WelcomeEmail.html` | `{{Username}}`, `{{SetPasswordLink}}` | Registracija |
+| `CredentialsEmail.html` | `{{Username}}`, `{{SetPasswordLink}}`, `{{ForgotPasswordLink}}`, `{{LinkValidHours}}` | Admin/trener kreira klijenta ili trenera |
+| `ForgotPasswordEmail.html` | `{{Username}}`, `{{ResetPasswordLink}}` | Zaboravljena lozinka |
+| `ResetUserPasswordEmail.html` | `{{Username}}` | Reset lozinke |
+| `NewRegistrationEmail.html` | `{{Name}}`, `{{Email}}`, `{{Phone}}`, `{{ClientsLink}}` | Studiju o novoj registraciji |
+| `InquiryEmail.html` | `{{Program}}`, `{{Name}}`, `{{Email}}`, `{{Phone}}`, `{{Message}}` | Upit s landing stranice |
+| `ClientAppointmentStatusEmail.html` | `{{ClientFullName}}`, `{{Description}}`, `{{AppointmentTime}}` | Promjena statusa termina |
+| `NewAppointmentRequestEmail.html` | `{{CoachFullName}}`, `{{Clients}}`, `{{AppointmentTime}}`, `{{DashboardLink}}` | Novi zahtjev za termin (treneru) |
+| `JoinRequestEmail.html` | `{{ClientFullName}}`, `{{CoachFullName}}`, `{{Clients}}`, `{{Day}}`, `{{StartTime}}`, `{{EndTime}}`, `{{DashboardLink}}` | Zahtjev za pridruživanje |
+| `CancelationRequestEmail.html` | isto kao `JoinRequestEmail` | Zahtjev za otkazivanje |
+| `ClientJoinedAppointmentEmail.html` | `{{ClientFullName}}`, `{{JoiningClientFullName}}`, `{{AppointmentTime}}` | Drugi klijent se pridružio terminu |
+| `WeekAppointmentsSchedule.html` | `{{Username}}`, `{{Schedule}}` | Generiranje termina sljedećeg tjedna |
+| `LowCreditsAlertEmail.html` | `{{ClientFullName}}` | 1 preostali kredit |
+| `NoCreditsEmail.html` | `{{ClientFullName}}` | 0 kredita |
+| `WorkoutsImportEmail.html` | `{{Username}}`, `{{Summary}}`, `{{WorkoutsLink}}` | Završen uvoz vježbi |
+| `FiscalizationReminderEmail.html` | `{{CheckoutSessionId}}`, `{{OrderDate}}`, `{{TotalAmount}}`, `{{Currency}}`, `{{PaymentMethod}}`, `{{PaymentStatus}}`, `{{BillingName}}`, `{{BillingPostalCode}}`, `{{BillingCity}}`, `{{BillingCountry}}` | ReViv Plus narudžba (podsjetnik za fiskalizaciju) |
+
+### 6.3 Push obavijesti (FCM)
+
+- Firebase Admin SDK, inicijaliziran u `Program.cs` iz datoteke vjerodajnica (`Firebase:CredentialsPath`;
+  datoteka `*firebase-adminsdk*.json` postoji samo na serveru).
+- `INotificationService` (`NotificationService`): `SendToDevice`, `SendToMultipleDevices`
+  (`SendEachForMulticastAsync`), `SendLocalized` (tekstovi iz `PushTexts` na jeziku uređaja –
+  `DeviceToken.Language`), `SendToTopic`; postavlja `Notification`, `Apns` (i `Android` u
+  `FcmService`).
+- Uređaji se registriraju preko `POST api/fcm-tokens`; nevažeći tokeni se uklanjaju.
+- Push se (osim chat poruka i podsjetnika) sprema i u `UserNotifications` – popis obavijesti u
+  aplikaciji (`api/notifications`).
+- Tipovi (`PushNotificationTypes`, polje `type` u data): `appointment_request`,
+  `appointment_updated`, `appointment_reminder`, `body_measurement`, `client_goal`,
+  `monthly_review`, `monthly_review_reminder`, `package_reminder`, `training`,
+  `training_end_reminder`, `chat_message`.
+
+### 6.4 Live Activities (iOS)
+
+Live Activity treninga u tijeku (zaključani zaslon, Dynamic Island) prikazuje se na iPhoneu klijenta
+i na svim iPhoneima trenera. Backend ga pokreće, ažurira i završava ActivityKit push porukama preko
+FCM-a (`ApnsConfig.LiveActivityToken`), koristeći tokene iz `LiveActivityTokens` (`PushToStart` i
+`Update`). Logika: `LiveActivityPushJob`, `Utilities/LiveActivityPush.cs`. Za treninge više klijenata
+u istoj sesiji trener dobiva jednu aktivnost. Detalji: `docs/LIVE_ACTIVITY_PUSH.md`.
+
+### 6.5 SignalR chat
+
+- Hub `ChatHub` na `/api/hubs/chat`, `[Authorize]`; token u query parametru `access_token`.
+- Klijenti samo slušaju; poruke se šalju REST-om, a server emitira događaje
+  `MessageReceived`, `MessagesRead`, `ConversationUpdated` obama sudionicima.
+- `SubClaimUserIdProvider`: SignalR user id = `sub` iz tokena, pa događaji stižu na sve uređaje
+  korisnika.
+- Druga strana dobiva i push (`chat_message`) bez sadržaja poruke.
+- Sadržaj poruka i slika kriptira `ChatEncryptionService` (AES-GCM, ključ po `KeyId`): ključ iz
+  `ChatEncryptionKey` (`c1`) ili, ako nije postavljen, ključ izveden HKDF-om iz `JWTSecretKey` (`j1`).
+  Stari zapisi ostaju čitljivi preko svog `KeyId`.
+- Prijava razgovora šalje e-mail administratoru (`ChatReports:Email`).
+
+---
+
+## 7. Integracije
+
+| Integracija | Gdje u kodu | Namjena |
+|---|---|---|
+| **Stripe** – Apex Performance račun | `Features/Shop/*` (`ShopCheckout`, `ShopStripeWebhook`, `ShopOrderService`, `ShopOrderSyncJob`), `Features/Payments/CreatePayment.cs` | Checkout webshopa; webhook (`api/shop/stripe/webhook`) za završen/istekao checkout, povrate, sporove i rane fraud upozorenja, provjeren potpisom (`Stripe:ApexPerformance:WebhookSecret`); obrađeni eventi se pamte u `ShopStripeEvents` |
+| **Stripe** – ReViv Plus račun | `Features/Payments`, `Features/Products/GetProductsFromStripe.cs`, `Features/ShippingProviders`, `Features/PriceLists`, `PriceListService` | Checkout ReViv Plus, čitanje proizvoda i cijena, webhook za promjene cijena (`product.updated`, `price.created`, `price.updated`) koji objavljuje novi cjenik |
+| **BoxNow** | `Features/Shop/ShopOrderService.cs`, `Features/ShippingProviders/BoxNow`, `Utilities/BoxNow` | Dostava u paketomate: autorizacija (`/api/v1/auth-sessions`), kreiranje dostave (`/api/v1/delivery-requests`), PDF naljepnica (`/api/v1/parcels/{id}/label.pdf`). Postavke `BoxNow:ApexPerformance:*` i `BoxNow:ReVivPlus:*`; izvan produkcije shop koristi ReVivPlus postavke dok Apex nisu postavljene |
+| **Firebase Cloud Messaging** | `NotificationService`, `FcmService`, `LiveActivityPushJob` | Push obavijesti (Android, iOS) i Live Activity push |
+| **Apple Health / Health Connect** | `Features/ExternalActivities`, `Features/Trainings/SaveTrainingHeartRate.cs`, `Constants/HeartRateSources.cs`, `Constants/ExternalActivityTypes.cs` | Mobilne aplikacije šalju aktivnosti i sažetak pulsa (izvori `apple_health`, `health_connect`); API nema izravnu vezu s tim servisima |
+| **Google Cloud Translate** | `Utilities/Localization/GoogleCloudConnector.cs`, `Features/Workouts/ImportWorkouts.cs` | Prijevod naziva/opisa pri uvozu vježbi (`GoogleCloudConfiguration:TranslateServiceUrl`) |
+| **SMTP (MailKit)** | `EmailService` | Svi e-mailovi |
+| **YouTube** | `Utilities/YoutubeHelper.cs` | Pomoć oko video linkova vježbi |
+
+Napomena: eRačuni (fiskalizacija) čita plaćanja izravno iz Stripea; API ga ne poziva (vidi
+`docs/SHOP_API.md`).
+
+---
+
+## 8. Konfiguracija
+
+### 8.1 Datoteke i okruženja
+
+- `appsettings.json`, `appsettings.Development.json`, `appsettings.Test.json` i
+  `*firebase-adminsdk*.json` su u `.gitignore` i **postoje samo na serveru** (deploy ih ne
+  prepisuje). Tajne se nikad ne commitaju – iz git povijesti su očišćene pri migraciji s Azure
+  DevOpsa.
+- U gitu je samo `appsettings.Production.json`, koji sadrži jedino sekciju `Rules`.
+- `ASPNETCORE_ENVIRONMENT`: `Production` (produkcija), `Test` (test), `Development` (lokalno).
+  O okruženju ovise: Swagger i developer exception page (samo `Development`/`Test`), zadano
+  uključenje `ErrorAlertJob`-a, traženje pravila (`Rules:Published`) i posuđivanje ReVivPlus BoxNow
+  postavki izvan produkcije.
+- Connection string za migracije u CI-ju dolazi iz GitHub secreta `DB_CONNECTION_STRING`.
+
+### 8.2 Ključevi konfiguracije koje kod koristi
+
+Samo nazivi – vrijednosti su na serveru.
+
+| Ključ | Namjena |
+|---|---|
+| `ConnectionStrings:DefaultConnection` | SQL Server baza (EF Core i Hangfire) |
+| `JWTSecretKey` | Potpis JWT tokena; osnova za ključ Hangfire dashboard tokena i rezervni chat ključ |
+| `ChatEncryptionKey` | Ključ za kriptiranje chata |
+| `Firebase:CredentialsPath` | Putanja do Firebase service account datoteke |
+| `WebAppUrl` | Osnovni URL web aplikacije za linkove u e-mailovima |
+| `MailConfiguration:Host`, `Port`, `Username`, `Password`, `FromName`, `FromAddress` | SMTP |
+| `Inquiries:Email` | Primatelj upita s landing stranice |
+| `ChatReports:Email` | Primatelj prijava chata |
+| `ErrorAlerts:Enabled`, `ErrorAlerts:Email` | Uključenje i primatelj alert e-mailova o greškama |
+| `Rules:Published` | Traže li se pravila suradnje na produkciji |
+| `GoogleCloudConfiguration:TranslateServiceUrl` | Google Translate servis |
+| `Stripe:ApexPerformance:SecretKey`, `WebhookSecret`, `SuccessUrl`, `CancelUrl` | Stripe Apex Performance |
+| `Stripe:ReVivPlus:SecretKey`, `PriceWebhookSecret`, `TaxRateId`, `SuccessUrl`, `CancelUrl` | Stripe ReViv Plus |
+| `BoxNow:ApexPerformance:{ApiUrl, ClientId, ClientSecret, WarehouseId, ContactNumber, ContactEmail, ContactName, PartnerId}` | BoxNow za webshop |
+| `BoxNow:ReVivPlus:{ApiUrl, ClientId, ClientSecret, WarehouseId, ContactNumber, ContactEmail, ContactName, BoxNowLockerId}` | BoxNow za ReViv Plus |
+| `Shop:Url`, `Shop:ShippingPrice`, `Shop:FreeShippingFrom`, `Shop:NotificationEmail` | Webshop (dio se može promijeniti i kroz `api/shop/admin/settings` / `ShopConfig`) |
+| `PriceList:ReVivPlus:FileNamePrefix`, `AnchorDate`, `AlertEmail` | Dnevni cjenik |
+| `Serilog` sekcija | Logiranje (`ReadFrom.Configuration`) |
+
+---
+
+## 9. Deploy
+
+### 9.1 Grane i tijek
+
+| Grana | Workflow | Okruženje | Odobrenje |
+|---|---|---|---|
+| `test` | `.github/workflows/deploy-test.yml` ("Deploy to Test") | `test.apex-performance.fit` | Ne |
+| `production` | `.github/workflows/deploy-production.yml` ("Deploy to Production") | `apex-performance.fit` | **Da** – GitHub Environment `production` s obaveznim reviewerom |
+
+Pravilo projekta (`CLAUDE.md`): promjena se radi na `production` radnoj kopiji, prvo se commita i
+pusha na `test`, provjeri na test API-ju, zatim se `test` spaja u `production` i pusha; produkcijski
+deploy čeka ručno odobrenje vlasnika u GitHubu.
+
+### 9.2 Koraci workflowa
+
+Oba workflowa rade na **self-hosted** runneru (`runs-on: [self-hosted, apex-performance]`, Windows
+server s IIS-om), s `concurrency` grupom bez prekidanja tekućeg deploya:
+
+1. `actions/checkout@v4`, `actions/setup-dotnet@v4` (.NET 8.0.x).
+2. `dotnet restore`, `dotnet build`, `dotnet publish` u `publish_output` (konfiguracija `Test` na
+   testu, `Release` na produkciji).
+3. Instalacija `dotnet-ef` 8.0.8 ako ne postoji.
+4. **`dotnet ef database update`** s `--context ApexPerformanceContext` i connection stringom iz
+   secreta `DB_CONNECTION_STRING` – migracije se primjenjuju prije zamjene aplikacije.
+5. Zaustavljanje IIS app poola (`ApexPerformanceTest` / `ApexPerformance`); čeka do 3 min, zatim
+   gasi `w3wp.exe` tog poola.
+6. `robocopy /MIR` u `C:\inetpub\wwwroot\apex-performance-test` / `…\apex-performance`, **bez**
+   `appsettings.json`, `appsettings.Development.json`, `appsettings.Test.json`,
+   `*firebase-adminsdk*.json`, `web.config` i foldera `Logs`, `wwwroot`, `ApexPerformanceCollection`.
+7. Pokretanje app poola (do 1 min pokušaja).
+8. Health check: test – `https://test.apex-performance.fit/swagger/v1/swagger.json`; produkcija –
+   `https://apex-performance.fit/` (SPA fallback, jer je Swagger na produkciji isključen).
+
+### 9.3 Server
+
+Postavljanje novog servera (IIS siteovi i app poolovi, baze, Hangfire, runneri, datoteke koje postoje
+samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
+
+---
+
+## 10. Testovi
+
+- Projekt `tests/ApexPerformance.Tests` (xUnit 2.9.2, `Microsoft.NET.Test.Sdk` 17.12.0,
+  `coverlet.collector`), referencira `ApexPerformance.API`.
+- **Target framework je `net9.0`** (API je `net8.0`), pa je za pokretanje potreban .NET 9 SDK.
+- Testovi pokrivaju čista pravila iz `Utilities/` i pomoćnih klasa, bez baze:
+
+| Datoteka | Testira |
+|---|---|
+| `AppointmentReminderTests.cs` | `AppointmentReminder` – kada i s kojim tekstom ide podsjetnik |
+| `ClientPackageTests.cs` | `ClientPackage` – odrađeni treninzi u mjesecu |
+| `ExternalActivitiesTests.cs` | `ExternalActivityRules` |
+| `LiveActivityPushTests.cs` | `LiveActivityPush` |
+| `PackageReminderTests.cs` | `PackageReminder` |
+| `PriceListCsvTests.cs` | `PriceListCsv` – format cjenika |
+| `TrainingEndReminderTests.cs` | `TrainingEndReminder` |
+| `TrainingHeartRateTests.cs` | Pravila pulsa treninga |
+| `TrainingSessionsTests.cs` | `TrainingSessions` |
+| `UserPicturesTests.cs` | `UserPictures` – linkovi slika profila |
+| `WorkoutFavoritesTests.cs` | `WorkoutFavorites` |
+| `WorkoutMusclesTests.cs` | `WorkoutMuscles` – pogađanje mišića iz naziva |
+| `WorkoutSuggestionsTests.cs` | `WorkoutSuggestions` |
+| `InquiryTests.cs` | `SendInquiryValidator` i `SendInquiryEndpoint` – studio dobiva upit, skriveno polje, 503 kad mail ne ode |
+| `RegistrationTests.cs` | `RegisterUserValidator` – obavezna polja, e-mail, duljine |
+| `YoutubeHelperTests.cs` | `YoutubeHelper` – ID videa iz svih oblika YouTube linkova, sličica |
+| `PushTextsTests.cs` | `PushTexts` – jezici, zamjenski hrvatski, nijedan tekst prazan |
+| `EmailTemplatesTests.cs` | `Templates/*.html` – potpuni HTML, placeholderi koje kod puni, ništa u `<style>` |
+| `RecordingProxy.cs` | Pomoćna klasa: lažna implementacija bilo kojeg sučelja (npr. `IEmailService`) bez mock paketa |
+| `UnitTest1.cs` | Prazan predložak |
+
+Pokretanje iz korijena repozitorija:
+
+```bash
+dotnet test tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj
+```
+
+Deploy workflowi ne pokreću testove. Endpointi se testiraju bez servera preko `Factory.Create<T>(...)`
+iz FastEndpointsa (ovisnosti se predaju konstruktoru, status odgovora je u `HttpContext.Response`).
+
+---
+
+## 11. Postojeća API dokumentacija
+
+Dokumenti u `docs/` (na engleskom, za razvoj web i mobilnih aplikacija):
+
+| Datoteka | Sadržaj |
+|---|---|
+| [`CHAT_API.md`](CHAT_API.md) | Chat trener ↔ klijent: pravila, REST endpointi, SignalR hub, slike i dijeljenje vježbi |
+| [`LIVE_ACTIVITY_PUSH.md`](LIVE_ACTIVITY_PUSH.md) | Live Activity treninga na iPhoneu: tokeni, endpointi, push preko FCM-a |
+| [`NOTIFICATIONS_API.md`](NOTIFICATIONS_API.md) | Popis obavijesti u aplikaciji i tipovi push poruka |
+| [`RULES_API.md`](RULES_API.md) | Prihvaćanje pravila suradnje za individualne treninge |
+| [`SERVER_SETUP.md`](SERVER_SETUP.md) | Postavljanje (ili obnova) Windows/IIS servera za API, test i webshop |
+| [`SHOP_API.md`](SHOP_API.md) | Webshop: postavke, endpointi, Stripe, BoxNow |
+| [`SUGGESTED_WORKOUTS_API.md`](SUGGESTED_WORKOUTS_API.md) | Predložene vježbe prema nazivu treninga |
+| [`TRAININGS_API.md`](TRAININGS_API.md) | Treninzi: drop setovi i struktura setova |
+| [`TRAINING_HEART_RATE_API.md`](TRAINING_HEART_RATE_API.md) | Start/kraj treninga i puls iz Apple Health / Health Connect |
+| [`WORKOUT_CATEGORIES_API.md`](WORKOUT_CATEGORIES_API.md) | Kategorije vježbi i filtriranje |
+| [`WORKOUT_MUSCLES_API.md`](WORKOUT_MUSCLES_API.md) | Mišići vježbi (primarni i sekundarni), kodovi |
