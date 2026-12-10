@@ -72,6 +72,8 @@ public sealed class ResetPasswordValidator : Validator<ResetUserPasswordRequest>
 {
     public ResetPasswordValidator()
     {
-        RuleFor(x => x.NewPassword).NotEmpty().WithMessage(ErrorCodes.Required);
+        RuleFor(x => x.NewPassword).Cascade(CascadeMode.Stop).NotEmpty().WithMessage(ErrorCodes.Required)
+            .MinimumLength(AuthenticationSettings.MinPasswordLength).WithMessage(ErrorCodes.PasswordTooShort)
+            .MaximumLength(200).WithMessage(ErrorCodes.NotValid);
     }
 }

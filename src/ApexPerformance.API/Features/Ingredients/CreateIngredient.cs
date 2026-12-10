@@ -26,6 +26,8 @@ public class CreateIngredientEndpoint : Endpoint<CreateIngredientRequest, GetIng
     public override void Configure()
     {
         Post("api/ingredients");
+        // Staff only: clients see nutrition data but must not change it.
+        Roles(UserRoles.SuperAdmin, UserRoles.Administrator, UserRoles.Coach);
         Options(x => x.WithTags("Ingredients"));
     }
 

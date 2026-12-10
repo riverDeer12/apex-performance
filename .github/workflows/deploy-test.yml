@@ -37,6 +37,10 @@ jobs:
       - name: Build
         run: dotnet build ${{ env.PROJECT_FILE }} -c ${{ env.BUILD_CONFIGURATION }} --no-restore
 
+      # A failing unit test stops the deploy before anything is published or migrated.
+      - name: Unit tests
+        run: dotnet test tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj -c Release
+
       - name: Publish
         run: dotnet publish ${{ env.PROJECT_FILE }} -c ${{ env.BUILD_CONFIGURATION }} -o ${{ env.PUBLISH_DIR }} --no-restore
 

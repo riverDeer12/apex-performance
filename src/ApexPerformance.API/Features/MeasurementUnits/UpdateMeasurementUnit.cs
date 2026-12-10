@@ -24,6 +24,8 @@ public class UpdateMeasurementUnitEndpoint : Endpoint<UpdateMeasurementUnitReque
     public override void Configure()
     {
         Put("api/measurement-units/{id}");
+        // Staff only: clients see nutrition data but must not change it.
+        Roles(UserRoles.SuperAdmin, UserRoles.Administrator, UserRoles.Coach);
         Options(x => x.WithTags("MeasurementUnits"));
     }
 
