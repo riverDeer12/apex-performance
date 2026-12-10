@@ -49,14 +49,19 @@ internal static class ShopCatalog
             .AsNoTracking()
             .Where(x => x.IsActive && !x.IsDeleted && x.Variants.Any(v => !v.IsDeleted));
 
-    public static ShopProductResponse ToResponse(ShopProduct product)
+    // In stock and "few left" count the pieces not held by checkouts being paid (ShopReservations).
+    public static ShopProductResponse ToResponse(ShopProduct product, IReadOnlyDictionary<Guid, int> held)
         => new(product.Id, product.Name, product.Slug, product.Description, product.Category, product.Price,
             product.Images.OrderBy(x => x.SortOrder).Select(x => x.Id).ToList(),
             product.Variants
                 .Where(x => !x.IsDeleted)
                 .OrderBy(x => x.SortOrder)
-                .Select(x => new ShopVariantResponse(x.Id, x.Size, x.Color, x.Stock > 0,
-                    x.Stock is > 0 and <= FewLeftLimit ? x.Stock : null))
+                .Select(x =>
+                {
+                    var available = ShopReservations.Available(x.Stock, held, x.Id);
+                    return new ShopVariantResponse(x.Id, x.Size, x.Color, available > 0,
+                        available is > 0 and <= FewLeftLimit ? available : null);
+                })
                 .ToList(),
             product.CreatedAt,
             product.Keywords,
@@ -124,11 +129,12 @@ public class GetShopProductsEndpoint : EndpointWithoutRequest<List<ShopProductRe
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
         var products = await ShopProductLoader.Load(ShopCatalog.Visible(_context), _context, cancellationToken);
+        var held = await ShopReservations.HeldAsync(_context, null, DateTimeOffset.UtcNow, cancellationToken);
 
         await SendAsync(products
                 .OrderBy(x => x.SortOrder)
                 .ThenBy(x => x.Name)
-                .Select(ShopCatalog.ToResponse)
+                .Select(x => ShopCatalog.ToResponse(x, held))
                 .ToList(),
             cancellation: cancellationToken);
     }
@@ -163,7 +169,10 @@ public class GetShopProductEndpoint : EndpointWithoutRequest<ShopProductResponse
         if (products.Count == 0)
             ThrowError(ErrorCodes.NotFound, StatusCodes.Status404NotFound);
 
-        await SendAsync(ShopCatalog.ToResponse(products[0]), cancellation: cancellationToken);
+        var held = await ShopReservations.HeldAsync(_context,
+            products[0].Variants.Select(x => x.Id).ToList(), DateTimeOffset.UtcNow, cancellationToken);
+
+        await SendAsync(ShopCatalog.ToResponse(products[0], held), cancellation: cancellationToken);
     }
 }
 

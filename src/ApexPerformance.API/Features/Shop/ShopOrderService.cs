@@ -56,7 +56,18 @@ public class ShopOrderService
 
         if (session.Status == "expired")
         {
-            await SetStatus(orderId, ShopOrderStatuses.Pending, ShopOrderStatuses.Cancelled, cancellationToken);
+            // Its held pieces are free again: customers waiting for them hear about it.
+            if (await SetStatus(orderId, ShopOrderStatuses.Pending, ShopOrderStatuses.Cancelled, cancellationToken))
+            {
+                var variantIds = await _context.ShopOrderItems
+                    .Where(x => x.OrderId == orderId)
+                    .Select(x => x.VariantId)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var variantId in variantIds)
+                    BackgroundJob.Enqueue<ShopOrderService>(service => service.SendBackInStockEmails(variantId));
+            }
+
             return;
         }
 
@@ -151,6 +162,11 @@ public class ShopOrderService
 
         if (variant is null || variant.IsDeleted || variant.Stock <= 0 || !variant.Product.IsActive ||
             variant.Product.IsDeleted)
+            return;
+
+        // Pieces held by checkouts being paid are not back yet.
+        var held = await ShopReservations.HeldAsync(_context, [variantId], DateTimeOffset.UtcNow, CancellationToken.None);
+        if (ShopReservations.Available(variant.Stock, held, variantId) <= 0)
             return;
 
         var alerts = await _context.ShopStockAlerts

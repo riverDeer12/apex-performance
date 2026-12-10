@@ -23,7 +23,9 @@ public record ShopStockRowResponse(
     int SoldLast30Days,
     DateTimeOffset? LastMovementAt,
     // Customers waiting for an email when it is back in stock.
-    int WaitingAlerts = 0);
+    int WaitingAlerts = 0,
+    // Pieces in checkouts being paid (ShopReservations); the shop sells the stock minus these.
+    int Held = 0);
 
 public record AdjustShopStockRequest(
     // Receipt (+quantity), WriteOff (-quantity) or Correction (stock counted = quantity).
@@ -84,10 +86,14 @@ public class GetShopStockEndpoint : EndpointWithoutRequest<List<ShopStockRowResp
                 _context.ShopStockMovements
                     .Where(m => m.VariantId == x.Id)
                     .Max(m => (DateTimeOffset?)m.CreatedAt),
-                _context.ShopStockAlerts.Count(a => a.VariantId == x.Id && a.NotifiedAt == null)))
+                _context.ShopStockAlerts.Count(a => a.VariantId == x.Id && a.NotifiedAt == null),
+                0))
             .ToListAsync(cancellationToken);
 
+        var held = await ShopReservations.HeldAsync(_context, null, DateTimeOffset.UtcNow, cancellationToken);
+
         await SendAsync(rows
+                .Select(x => x with { Held = held.GetValueOrDefault(x.VariantId) })
                 .OrderBy(x => x.ProductName)
                 .ThenBy(x => x.Size)
                 .ThenBy(x => x.Color)
@@ -162,7 +168,9 @@ public class AdjustShopStockEndpoint : Endpoint<AdjustShopStockRequest, ShopStoc
 
         await SendAsync(new ShopStockRowResponse(variant.Id, variant.ProductId, variant.Product.Name,
                 variant.Product.Category, variant.Size, variant.Color, variant.Stock, variant.Product.Price,
-                variant.Product.IsActive, imageId, sold, DateTimeOffset.UtcNow, waiting),
+                variant.Product.IsActive, imageId, sold, DateTimeOffset.UtcNow, waiting,
+                (await ShopReservations.HeldAsync(_context, [variant.Id], DateTimeOffset.UtcNow, cancellationToken))
+                .GetValueOrDefault(variant.Id)),
             cancellation: cancellationToken);
     }
 }

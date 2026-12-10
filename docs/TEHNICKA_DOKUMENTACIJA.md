@@ -443,6 +443,14 @@ Sadržaj poruka i slika je kriptiran (AES-256-GCM, vidi 6.5).
 | `ShopFavorite` | `UserId`, `ProductId`, `Size`, `Color` |
 | `ShopConfig` | `ShippingPrice`, `FreeShippingFrom`, `ClientDiscountPercent`, `NotificationEmail` |
 | `ShopStripeEvent` | `Id`, `Type`, `ReceivedAt` (idempotentnost webhooka) |
+
+**Rezervacija zalihe** (`Features/Shop/ShopReservations.cs`): narudžba u statusu `Pending` drži svoje komade
+dok joj Stripe link vrijedi (`HeldFor` = 70 min, link vrijedi 1 h); nema posebne tablice ni stupca.
+Checkout pod `sp_getapplock` (u transakciji, jedan checkout u isto vrijeme) provjerava `Stock` minus
+rezervirano; katalog (`inStock`, `fewLeft`), e-mailovi „ponovno na zalihi” i Skladište u administraciji
+(`Held`) računaju isto. Plaćanje pretvara rezervaciju u prodaju (`ConfirmAsync` smanjuje `Stock`); istek,
+`POST /api/shop/orders/{id}/abandon` (kupac se vratio sa Stripea, `CancelUrl` = `/kosarica?odustao={id}`) i
+neuspjelo otvaranje Stripe sesije otkazuju narudžbu i time oslobađaju komade.
 | `ShopVisitDay` | `Date`, `Path`, `Count` (statistika posjeta) |
 
 ### 3.11 Migracije

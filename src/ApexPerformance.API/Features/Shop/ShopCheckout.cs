@@ -179,6 +179,13 @@ public class ShopCheckoutEndpoint : Endpoint<ShopCheckoutRequest, ShopCheckoutRe
 
         var variantIds = request.Items.Select(x => x.VariantId).ToList();
 
+        // Counting the stock and holding it is one step for one checkout at a time, so two
+        // customers can't both get the last piece.
+        await using var transaction = _context.Database.IsRelational()
+            ? await _context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        await ShopReservations.LockAsync(_context, cancellationToken);
+
         var variants = await _context.ShopProductVariants
             .AsNoTracking()
             .Include(x => x.Product)
@@ -189,7 +196,10 @@ public class ShopCheckoutEndpoint : Endpoint<ShopCheckoutRequest, ShopCheckoutRe
         if (variants.Count != variantIds.Count)
             ThrowError(ErrorCodes.NotFound, StatusCodes.Status404NotFound);
 
-        if (request.Items.Any(x => variants[x.VariantId].Stock < x.Quantity))
+        // Pieces in checkouts of other customers that are still being paid don't count.
+        var held = await ShopReservations.HeldAsync(_context, variantIds, DateTimeOffset.UtcNow, cancellationToken);
+
+        if (request.Items.Any(x => ShopReservations.Available(variants[x.VariantId].Stock, held, x.VariantId) < x.Quantity))
             ThrowError(ErrorCodes.OutOfStock, StatusCodes.Status409Conflict);
 
         ShopPromoCode? promo = null;
@@ -261,8 +271,12 @@ public class ShopCheckoutEndpoint : Endpoint<ShopCheckoutRequest, ShopCheckoutRe
         order.ShippingPrice = _settings.ShippingFor(order.Subtotal - order.Discount);
         order.Total = order.Subtotal - order.Discount + order.ShippingPrice;
 
+        // The pending order holds its pieces from here on (ShopReservations).
         _context.ShopOrders.Add(order);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
 
         var metadata = new Dictionary<string, string>
         {
@@ -324,11 +338,25 @@ public class ShopCheckoutEndpoint : Endpoint<ShopCheckoutRequest, ShopCheckoutRe
             },
             ExpiresAt = DateTime.UtcNow.Add(CheckoutValidFor),
             SuccessUrl = $"{_settings.ShopUrl}/narudzba/{order.Id}?session_id={{CHECKOUT_SESSION_ID}}",
-            CancelUrl = $"{_settings.ShopUrl}/kosarica"
+            // Back in the cart, the shop gives the held pieces back (AbandonShopCheckoutEndpoint).
+            CancelUrl = $"{_settings.ShopUrl}/kosarica?odustao={order.Id}"
         };
 
-        var session = await new SessionService().CreateAsync(options,
-            new RequestOptions { ApiKey = _settings.StripeSecretKey }, cancellationToken);
+        Session session;
+
+        try
+        {
+            session = await new SessionService().CreateAsync(options,
+                new RequestOptions { ApiKey = _settings.StripeSecretKey }, cancellationToken);
+        }
+        catch
+        {
+            // Nothing can be paid, the pieces are free again right away.
+            await _context.ShopOrders
+                .Where(x => x.Id == order.Id && x.Status == ShopOrderStatuses.Pending)
+                .ExecuteUpdateAsync(x => x.SetProperty(o => o.Status, ShopOrderStatuses.Cancelled), CancellationToken.None);
+            throw;
+        }
 
         order.StripeSessionId = session.Id;
         await _context.SaveChangesAsync(cancellationToken);
@@ -471,3 +499,60 @@ public class GetShopOrderEndpoint : EndpointWithoutRequest<ShopCustomerOrderResp
         await SendAsync(ShopOrders.ToCustomerResponse(order), cancellation: cancellationToken);
     }
 }
+
+/// <summary>
+/// The customer came back from Stripe to the cart without paying: the checkout is closed at
+/// Stripe and the order cancelled, so its pieces are free again, also for this customer's next
+/// checkout. A checkout that was paid meanwhile is confirmed instead. Only who has the order's
+/// id (the address Stripe returns to) can do it.
+/// </summary>
+public class AbandonShopCheckoutEndpoint : EndpointWithoutRequest
+{
+    private readonly ApexPerformanceContext _context;
+    private readonly ShopOrderService _orderService;
+    private readonly ShopSettings _settings;
+
+    public AbandonShopCheckoutEndpoint(ApexPerformanceContext context, ShopOrderService orderService,
+        ShopSettings settings)
+    {
+        _context = context;
+        _orderService = orderService;
+        _settings = settings;
+    }
+
+    public override void Configure()
+    {
+        Post("api/shop/orders/{id}/abandon");
+        AllowAnonymous();
+        Options(x => x.WithTags("Shop").RequireRateLimiting(RateLimiting.ShopCheckout));
+    }
+
+    public override async Task HandleAsync(CancellationToken cancellationToken)
+    {
+        var id = Route<Guid>("id", isRequired: true);
+
+        var order = await _context.ShopOrders
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (order is { Status: ShopOrderStatuses.Pending, StripeSessionId: not null })
+        {
+            try
+            {
+                await new SessionService().ExpireAsync(order.StripeSessionId, new SessionExpireOptions(),
+                    new RequestOptions { ApiKey = _settings.StripeSecretKey }, cancellationToken);
+            }
+            catch (StripeException ex)
+            {
+                // Already paid or already expired: ConfirmAsync below sorts it out.
+                Logger.LogInformation(ex, "Shop checkout of order {OrderId} could not be expired.", id);
+            }
+
+            // Expired now: Cancelled; paid meanwhile: Paid.
+            await _orderService.ConfirmAsync(id, cancellationToken);
+        }
+
+        await SendNoContentAsync(cancellationToken);
+    }
+}
+
