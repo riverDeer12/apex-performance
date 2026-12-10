@@ -156,9 +156,13 @@ public class AdjustShopStockEndpoint : Endpoint<AdjustShopStockRequest, ShopStoc
             .Where(m => m.VariantId == variant.Id && m.Reason == ShopStockReasons.Sale && m.CreatedAt >= since)
             .SumAsync(m => (int?)m.Change, cancellationToken) ?? 0;
 
+        // Customers still waiting, so the row in the warehouse keeps showing them.
+        var waiting = await _context.ShopStockAlerts
+            .CountAsync(a => a.VariantId == variant.Id && a.NotifiedAt == null, cancellationToken);
+
         await SendAsync(new ShopStockRowResponse(variant.Id, variant.ProductId, variant.Product.Name,
                 variant.Product.Category, variant.Size, variant.Color, variant.Stock, variant.Product.Price,
-                variant.Product.IsActive, imageId, sold, DateTimeOffset.UtcNow),
+                variant.Product.IsActive, imageId, sold, DateTimeOffset.UtcNow, waiting),
             cancellation: cancellationToken);
     }
 }

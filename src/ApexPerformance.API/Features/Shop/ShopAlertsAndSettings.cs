@@ -44,7 +44,7 @@ public class CreateShopStockAlertEndpoint : Endpoint<ShopStockAlertRequest>
     {
         Post("api/shop/stock-alerts");
         AllowAnonymous();
-        Options(x => x.WithTags("Shop").RequireRateLimiting(RateLimiting.ShopPromoCheck));
+        Options(x => x.WithTags("Shop").RequireRateLimiting(RateLimiting.ShopStockAlerts));
     }
 
     public override async Task HandleAsync(ShopStockAlertRequest request, CancellationToken cancellationToken)

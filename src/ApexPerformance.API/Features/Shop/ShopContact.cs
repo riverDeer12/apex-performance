@@ -81,7 +81,9 @@ public sealed class ShopContactValidator : Validator<ShopContactRequest>
         RuleFor(x => x.Email).NotEmpty().WithMessage(ErrorCodes.Required)
             .MaximumLength(200).WithMessage(ErrorCodes.NotValid)
             .EmailAddress().WithMessage(ErrorCodes.NotValid);
+        // At least 5 characters, like the form in the shop.
         RuleFor(x => x.Message).NotEmpty().WithMessage(ErrorCodes.Required)
+            .Must(x => x is null || x.Trim().Length >= 5).WithMessage(ErrorCodes.NotValid)
             .MaximumLength(4000).WithMessage(ErrorCodes.NotValid);
         RuleFor(x => x.OrderNumber).MaximumLength(40).WithMessage(ErrorCodes.NotValid);
     }

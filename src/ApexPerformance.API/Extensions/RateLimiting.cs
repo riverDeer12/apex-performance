@@ -21,6 +21,7 @@ public static class RateLimiting
     public const string ShopPromoCheck = "shop-promo-check";
     public const string ShopVisits = "shop-visits";
     public const string ShopContact = "shop-contact";
+    public const string ShopStockAlerts = "shop-stock-alerts";
     public const string Inquiries = "inquiries";
 
     private const string RegistrationPath = "/api/users/register";
@@ -53,6 +54,10 @@ public static class RateLimiting
 
             // Makes guessing promo codes slow.
             options.AddPolicy(ShopPromoCheck, context =>
+                FixedWindowPerIp(context, permits: 20, window: TimeSpan.FromMinutes(10)));
+
+            // "Let me know when it's back": its own counter, so checking promo codes doesn't use it up.
+            options.AddPolicy(ShopStockAlerts, context =>
                 FixedWindowPerIp(context, permits: 20, window: TimeSpan.FromMinutes(10)));
 
             // One per page the shop opens, a script can't inflate the counts much.

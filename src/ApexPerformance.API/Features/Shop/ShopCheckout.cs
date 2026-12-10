@@ -387,7 +387,8 @@ public class CheckShopPromoCodeEndpoint : Endpoint<ShopPromoCheckRequest, ShopPr
         var variants = await _context.ShopProductVariants
             .AsNoTracking()
             .Include(x => x.Product)
-            .Where(x => variantIds.Contains(x.Id))
+            // Only what can be bought, like the checkout.
+            .Where(x => variantIds.Contains(x.Id) && !x.IsDeleted && x.Product.IsActive && !x.Product.IsDeleted)
             .ToListAsync(cancellationToken);
 
         var items = variants

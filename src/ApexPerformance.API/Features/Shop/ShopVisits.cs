@@ -53,7 +53,8 @@ public record ShopStatsResponse(
 internal static partial class ShopVisitPaths
 {
     private static readonly string[] Pages =
-        ["/", "/kosarica", "/prijava", "/moje-narudzbe", "/uvjeti-kupnje", "/povrat-i-reklamacije", "/privatnost"];
+        ["/", "/kosarica", "/prijava", "/moje-narudzbe", "/favoriti", "/kontakt", "/uvjeti-kupnje", "/povrat-i-reklamacije",
+            "/privatnost"];
 
     /// <summary>
     /// Path to count, or null for one that is not counted. Order pages

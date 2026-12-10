@@ -103,6 +103,8 @@ public class ShopInternalRulesTests
     [InlineData("/proizvod/majica-apex-crna", "/proizvod/majica-apex-crna")]
     [InlineData("/u-kosaricu/shaker-700-ml", "/u-kosaricu/shaker-700-ml")]
     [InlineData("/favorit/hoodie-xl", "/favorit/hoodie-xl")]
+    [InlineData("/favoriti", "/favoriti")]
+    [InlineData("/kontakt?narudzba=AP-261209-4821", "/kontakt")]
     public void Shop_pages_are_counted_by_their_path(string path, string counted)
     {
         Assert.Equal(counted, ShopVisitPaths.Normalize(path));
