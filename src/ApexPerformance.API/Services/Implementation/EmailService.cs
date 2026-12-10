@@ -182,7 +182,7 @@ public class EmailService : IEmailService
 
         message.To.Add(new MailboxAddress(user.UserName, user.Email));
 
-        message.Subject = "Dobrodošli u Apex Performance - postavite lozinku";
+        message.Subject = "Dobrodošlica u Apex Performance - postavi lozinku";
 
         var templatePath = Path.Combine(Directory.GetCurrentDirectory(), "Templates", "CredentialsEmail.html");
 
@@ -517,7 +517,7 @@ public class EmailService : IEmailService
         {
             summary = "<p>Nažalost, uvoz vježbi nije uspio i nijedna vježba nije spremljena.</p>" +
                       $"<p>Greška: {Encode(result.ErrorMessage)}</p>" +
-                      "<p>Pokušajte ponovno ili se javite administratoru.</p>";
+                      "<p>Pokušaj ponovno ili se javi administratoru.</p>";
         }
         else
         {
@@ -531,7 +531,7 @@ public class EmailService : IEmailService
 
             if (hasFailedRows)
                 summary += "<h3>Vježbe koje nisu spremljene</h3>" +
-                           "<p>Ove vježbe možete ispraviti u priloženoj Excel datoteci " +
+                           "<p>Ove vježbe možeš ispraviti u priloženoj Excel datoteci " +
                            "(stupac Greska opisuje problem) i ponovno je uvesti.</p>" +
                            IssuesTable(result.FailedRows);
 

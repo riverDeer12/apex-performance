@@ -52,6 +52,18 @@ public partial class EmailTemplatesTests
     }
 
     [Fact]
+    public void Welcome_email_has_the_fields_the_code_fills_in_and_says_ti()
+    {
+        var html = Template("CredentialsEmail.html");
+
+        Assert.Equal(new[] { "ForgotPasswordLink", "LinkValidHours", "SetPasswordLink", "Username" },
+            Placeholders(html));
+        // Clients are addressed informally in Croatian.
+        Assert.Contains("postavi svoju lozinku", html);
+        Assert.DoesNotMatch(@"\b(Vaš[aeu]?|vas|vam|postavite|kopirajte|možete|Dobrodošli)\b", html);
+    }
+
+    [Fact]
     public void Placeholders_are_not_inside_the_styles()
     {
         // A {{...}} in <style> would be replaced with user text inside CSS.

@@ -58,7 +58,9 @@ public sealed class CreateUserValidator : Validator<CreateUserRequest>
     public CreateUserValidator()
     {
         RuleFor(x => x.Username).NotEmpty().WithMessage(ErrorCodes.Required);
-        RuleFor(x => x.Password).NotEmpty().WithMessage(ErrorCodes.Required);
+        RuleFor(x => x.Password).Cascade(CascadeMode.Stop).NotEmpty().WithMessage(ErrorCodes.Required)
+            .MinimumLength(AuthenticationSettings.MinPasswordLength).WithMessage(ErrorCodes.PasswordTooShort)
+            .MaximumLength(200).WithMessage(ErrorCodes.NotValid);
         RuleFor(x => x.Email).NotEmpty().WithMessage(ErrorCodes.Required);
         RuleFor(x => x.Roles).NotEmpty().WithMessage(ErrorCodes.Required);
     }

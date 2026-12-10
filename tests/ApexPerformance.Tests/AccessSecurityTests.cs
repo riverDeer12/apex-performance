@@ -195,7 +195,7 @@ public class AccessSecurityTests
         var user = User.Init("ana", "Lozinka-za-test-1", "ana@example.com");
 
         Assert.NotEqual("Lozinka-za-test-1", user.Password);
-        Assert.Equal(128, user.Password.Length); // SHA-512 in hex
+        Assert.False(User.IsLegacyHash(user.Password)); // PBKDF2, not the old SHA-512
         Assert.True(user.IsValidPassword("Lozinka-za-test-1"));
         Assert.False(user.IsValidPassword("lozinka-za-test-1"));
         Assert.False(user.IsValidPassword(""));

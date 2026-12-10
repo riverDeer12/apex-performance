@@ -83,7 +83,7 @@ Hangfire koristi istu bazu, shema `hangfire`). Hosting: **IIS** na Windows serve
 | Projekt | Putanja | Opis |
 |---|---|---|
 | `ApexPerformance.API` | `src/ApexPerformance.API` | Web API (net8.0) |
-| `ApexPerformance.Tests` | `tests/ApexPerformance.Tests` | xUnit testovi (net9.0) |
+| `ApexPerformance.Tests` | `tests/ApexPerformance.Tests` | xUnit testovi (net8.0) |
 
 Struktura `src/ApexPerformance.API`:
 
@@ -187,7 +187,15 @@ i `WorkoutMusclesJob.FillMissingAsync` (vidi [poglavlje 5](#5-pozadinski-poslovi
 - Token za Hangfire dashboard potpisan je izvedenim ključem i ne prolazi provjeru API-ja.
 - Odjava (`POST api/authentication/logout`) i opoziv od strane super admina
   (`POST api/user-sessions/{sessionId}/revoke`) postavljaju `RevokedAt` (`Logout` / `Administrator`).
-- Lozinke se spremaju kao hash (`User.HashPassword`, SHA-512).
+- Lozinke se spremaju kao hash (`User.HashPassword`): ASP.NET Core `PasswordHasher<User>` (PBKDF2,
+  HMAC-SHA512, 100 000 iteracija, slučajna sol; 84 znaka u stupcu od 200). Stari hashevi (SHA-512
+  bez soli, 128 hex znakova, do prosinca 2026.) i dalje vrijede: `User.IsValidPassword` ih prepozna,
+  a nakon uspješne prijave (`Login`, `ShopLogin`) lozinku ponovno hashira novim algoritmom i sprema
+  uz sesiju. Time se mijenja i žig lozinke, pa linkovi za lozinku poslani prije te prijave više ne
+  vrijede (korisnik zna lozinku).
+- Nova lozinka (`CreateUser`, `reset-password` – postavljanje iz linka i promjena lozinke) mora
+  imati barem 8 znakova (`AuthenticationSettings.MinPasswordLength`), inače validacijski kod
+  `1003` (PasswordTooShort). Prijava i dalje prima i kraće stare lozinke.
 - Linkovi za postavljanje lozinke novim klijentima/trenerima vrijede 72 h
   (`AuthenticationSettings.SetPasswordLinkValidHours`).
 
@@ -257,7 +265,7 @@ greške: `{ statusCode: 429, message, errors: { generalErrors: ["1500"] } }`.
 
 | Raspon | Kodovi |
 |---|---|
-| 1000–1099 validacija | `1000` Required, `1001` NotValid, `1002` DuplicatesNotAllowed |
+| 1000–1099 validacija | `1000` Required, `1001` NotValid, `1002` DuplicatesNotAllowed, `1003` PasswordTooShort (nova lozinka kraća od 8 znakova) |
 | 1100–1199 auth | `1100` NotAuthorized, `1101` UnauthorizedAction, `1102` WrongUserNameOrPassword, `1103` NotApproved, `1104` RolesNotProvided |
 | 1200–1299 nije pronađeno / stanje | `1200` NotFound, `1201` AlreadyChanged, `1202` UserNotFound |
 | 1300–1399 konflikt | `1300` AlreadyExists, `1301` UsernameAlreadyExists, `1302` EmailAlreadyExists, `1303` OutOfStock, `1304` PromoCodeInvalid, `1305` PromoCodeNotApplicable |
@@ -672,14 +680,17 @@ Registracija FCM tokena uređaja i slanje obavijesti.
 
 | Metoda | Ruta | Pristup |
 |---|---|---|
-| GET / POST | `api/ingredients` | prijavljen |
-| PUT | `api/ingredients/{id}` | prijavljen |
+| GET | `api/ingredients` | prijavljen |
+| POST | `api/ingredients` | SA, Admin, Coach |
+| PUT | `api/ingredients/{id}` | SA, Admin, Coach |
 | DELETE | `api/ingredients/{id}` | SA |
-| GET / POST | `api/measurement-units` | prijavljen |
-| PUT | `api/measurement-units/{id}` | prijavljen |
+| GET | `api/measurement-units` | prijavljen |
+| POST | `api/measurement-units` | SA, Admin, Coach |
+| PUT | `api/measurement-units/{id}` | SA, Admin, Coach |
 | DELETE | `api/measurement-units/{id}` | SA |
-| GET / POST | `api/recipes` | prijavljen |
-| PUT | `api/recipes/{id}` | prijavljen |
+| GET | `api/recipes` | prijavljen |
+| POST | `api/recipes` | SA, Admin, Coach |
+| PUT | `api/recipes/{id}` | SA, Admin, Coach |
 
 (`Recipes/DeleteRecipe.cs` je prazna klasa, endpoint za brisanje recepta ne postoji.)
 
@@ -1124,8 +1135,9 @@ Oba workflowa rade na **self-hosted** runneru (`runs-on: [self-hosted, apex-perf
 server s IIS-om), s `concurrency` grupom bez prekidanja tekućeg deploya:
 
 1. `actions/checkout@v4`, `actions/setup-dotnet@v4` (.NET 8.0.x).
-2. `dotnet restore`, `dotnet build`, `dotnet publish` u `publish_output` (konfiguracija `Test` na
-   testu, `Release` na produkciji).
+2. `dotnet restore`, `dotnet build`, **`dotnet test`** (`tests/ApexPerformance.Tests`, `Release`;
+   ako neki test padne, deploy staje prije publisha i migracija), `dotnet publish` u
+   `publish_output` (konfiguracija `Test` na testu, `Release` na produkciji).
 3. Instalacija `dotnet-ef` 8.0.8 ako ne postoji.
 4. **`dotnet ef database update`** s `--context ApexPerformanceContext` i connection stringom iz
    secreta `DB_CONNECTION_STRING` – migracije se primjenjuju prije zamjene aplikacije.
@@ -1149,7 +1161,10 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 
 - Projekt `tests/ApexPerformance.Tests` (xUnit 2.9.2, `Microsoft.NET.Test.Sdk` 17.12.0,
   `coverlet.collector`), referencira `ApexPerformance.API`.
-- **Target framework je `net9.0`** (API je `net8.0`), pa je za pokretanje potreban .NET 9 SDK.
+- Target framework je `net8.0`, kao API, pa je dovoljan .NET 8 SDK.
+- API projekt ima `[assembly: InternalsVisibleTo("ApexPerformance.Tests")]`
+  (`Properties/InternalsVisibleTo.cs`, jer je `GenerateAssemblyInfo` isključen), pa testovi vide i
+  `internal` pravila (npr. `ShopPromo`, `ShopVisitPaths`, `ShopOrders`).
 - Testovi pokrivaju čista pravila iz `Utilities/` i pomoćnih klasa, bez baze:
 
 | Datoteka | Testira |
@@ -1180,7 +1195,9 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `ShopRulesTests.cs` | Webshop: `ShopSettings.ToSlug`, `VariantName`, `FormatPrice`; `ShopCheckoutValidator`, `ShopPromoCheckValidator`, `ShopContactValidator`; `PaymentValidations.IsOutsideEu` |
 | `ValidationAndDatesTests.cs` | `LoginRequestValidator`, `SendMessageValidator` (tekst ili podijeljena vježba, najviše 4000 znakova), `DateExtensions` |
 | `RecordingProxy.cs` | Pomoćna klasa: lažna implementacija bilo kojeg sučelja (npr. `IEmailService`) bez mock paketa |
-| `UnitTest1.cs` | Prazan predložak |
+| `PasswordHashingTests.cs` | PBKDF2 hash sa solju (stane u stupac), prepoznavanje starog SHA-512 hasha i prelazak na novi pri prijavi, pogrešna lozinka ne mijenja hash, žig linka se mijenja s novim hashem; najmanje 8 znakova (`1003`) u `CreateUserValidator` i `ResetPasswordValidator` |
+| `NutritionAccessTests.cs` | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata samo za SA, Admin i Coach |
+| `ShopInternalRulesTests.cs` | `ShopPromo` (`Normalize`, `UnitDiscount` postotak/iznos, zaokruživanje, kod za neke proizvode, `ClientUnitDiscount`), `ShopVisitPaths` (`Normalize`, `IsEvent`), `ShopOrders` (`DiscountLabel`, `ToResponse`) |
 
 Pokretanje iz korijena repozitorija:
 
@@ -1188,12 +1205,10 @@ Pokretanje iz korijena repozitorija:
 dotnet test tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj
 ```
 
-Bez .NET 9 SDK-a testovi se mogu pokrenuti iz privremene kopije projekta izvan repozitorija: iste
-`*.cs` datoteke, `.csproj` s `TargetFramework` `net8.0` i `ProjectReference` na
-`src/ApexPerformance.API/ApexPerformance.API.csproj` (tako je pokrenuto 9. 12. 2026.: 282 testa, svi
-prolaze).
+10. 12. 2026.: 370 testova, svi prolaze.
 
-Deploy workflowi ne pokreću testove. Endpointi se testiraju bez servera preko `Factory.Create<T>(...)`
+Deploy workflowi (test i produkcija) pokreću testove prije publisha; ako neki padne, deploy se ne
+radi. Endpointi se testiraju bez servera preko `Factory.Create<T>(...)`
 iz FastEndpointsa (ovisnosti se predaju konstruktoru, status odgovora je u `HttpContext.Response`).
 
 ---
@@ -1220,15 +1235,15 @@ Dokumenti u `docs/` (na engleskom, za razvoj web i mobilnih aplikacija):
 
 ## 12. Poznata ograničenja i nalazi
 
-Uočeno pri pisanju dokumentacije i testova (prosinac 2026.). Točke 1 i 2 su riješene (prosinac 2026.), ostalo nije mijenjano u kodu.
+Uočeno pri pisanju dokumentacije i testova (prosinac 2026.). Sve točke su riješene (1 i 2 9. 12. 2026., 3–8 10. 12. 2026.).
 
 | # | Što | Gdje | Zašto je važno | Prijedlog |
 |---|---|---|---|---|
 | 1 | **Riješeno.** `POST /api/notifications/send` nije imao `Roles(...)` ni dozvolu: bilo koji prijavljeni korisnik (i klijent) mogao je poslati push s proizvoljnim naslovom i tekstom bilo kojem korisniku po `UserId` | `Features/Fcm/SendNotification.cs` | Zlouporaba (lažne obavijesti u ime studija) | Endpoint je sada samo za `UserRoles.SuperAdmin` (web, iOS i Android ga ne pozivaju; ostavljen za ručno slanje) |
 | 2 | **Riješeno.** Tokeni bez uloga (link za postavljanje lozinke novim klijentima/trenerima 72 h, zaboravljena lozinka i registracija 10 min) bili su potpisani istim ključem kao prijava, a `UserSessionTokenValidation` ih je propuštao | `Extensions/PasswordLinkTokens.cs`, `Extensions/UserSessionTokenValidation.cs`, `AuthenticationService.GenerateSetPasswordToken`, `ForgotPassword.cs`, `RegisterUser.cs` | Takav token radio je na svakom endpointu bez `Roles(...)` i nakon što je lozinka postavljena | Token ima `purpose=set-password` i žig trenutne lozinke: vrijedi samo na `POST api/users/reset-password` i samo do promjene lozinke (vidi 2.3). Stari linkovi bez namjene vrijede samo na `reset-password` dok ne isteknu (najviše 72 h) |
-| 3 | Lozinke se spremaju kao SHA-512 bez soli | `Database/Entities/User.cs` (`HashPassword`) | Brz hash bez soli je lako probiti ako baza procuri; iste lozinke imaju isti hash | `PasswordHasher<T>` (PBKDF2) ili sličan algoritam; postojeće hasheve prevesti pri sljedećoj prijavi |
-| 4 | Nema pravila za jačinu lozinke (samo `NotEmpty`) | `ResetPasswordValidator` (`Features/Users/ResetUserPassword.cs`), `CreateUser.cs`, `ShopAccount.cs` | Dopuštene su lozinke od jednog znaka | Minimalna duljina (npr. 8) u svim validatorima lozinke, uz poruku u web i mobilnim aplikacijama |
-| 5 | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata dopušteno je svakom prijavljenom korisniku, i klijentu | `Features/Ingredients/CreateIngredient.cs`, `UpdateIngredient.cs`, `Features/MeasurementUnits/Create…`/`Update…`, `Features/Recipes/CreateRecipe.cs`, `UpdateRecipe.cs` | Brisanje je samo za SA, pa je pristup za izmjene vjerojatno nenamjerno širok | Potvrditi s vlasnikom; ako treba, `Roles(SuperAdmin, Administrator, Coach)` |
-| 6 | Testni projekt cilja `net9.0`, API `net8.0`; deploy workflowi ne pokreću testove | `tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj`, `.github/workflows/deploy-*.yml` | Testovi se ne vrte automatski; za lokalno pokretanje treba drugi SDK | Prebaciti testni projekt na `net8.0` i dodati korak `dotnet test` prije deploya na test |
-| 7 | Dio poslovnih pravila webshopa je `internal` (`ShopPromo` – popusti promo kodova, `ShopVisitPaths`, `ShopOrders`) | `Features/Shop/ShopPromo.cs`, `ShopVisits.cs`, `ShopCheckout.cs` | Testni projekt ih ne vidi pa izračun popusta nije pokriven testovima | `[assembly: InternalsVisibleTo("ApexPerformance.Tests")]` u API projektu, zatim testovi za `UnitDiscount` i `ClientUnitDiscount` |
-| 8 | `UnitTest1.cs` je prazan predložak | `tests/ApexPerformance.Tests/UnitTest1.cs` | Broji se kao test koji ništa ne provjerava | Obrisati |
+| 3 | **Riješeno.** Lozinke su se spremale kao SHA-512 bez soli | `Database/Entities/User.cs` (`HashPassword`) | Brz hash bez soli je lako probiti ako baza procuri; iste lozinke imaju isti hash | `PasswordHasher<User>` (PBKDF2); stari hash vrijedi i pri prvoj prijavi (app ili shop) se zamijeni novim (vidi 2.3) |
+| 4 | **Riješeno.** Nije bilo pravila za jačinu lozinke (samo `NotEmpty`) | `ResetPasswordValidator` (`Features/Users/ResetUserPassword.cs`), `CreateUser.cs`, `ShopAccount.cs` | Dopuštene su lozinke od jednog znaka | Najmanje 8 znakova u `CreateUser` i `reset-password` (postavljanje i promjena lozinke), kod `1003`; prijava (i u shopu, koji nema registraciju) prima stare lozinke. Tekst koda je u webu, mobilne aplikacije ga trebaju dodati |
+| 5 | **Riješeno.** Dodavanje i uređivanje namirnica, mjernih jedinica i recepata bilo je dopušteno svakom prijavljenom korisniku, i klijentu | `Features/Ingredients/CreateIngredient.cs`, `UpdateIngredient.cs`, `Features/MeasurementUnits/Create…`/`Update…`, `Features/Recipes/CreateRecipe.cs`, `UpdateRecipe.cs` | Brisanje je samo za SA, pa je pristup za izmjene vjerojatno nenamjerno širok | `Roles(SuperAdmin, Administrator, Coach)` na POST/PUT; čitanje ostaje za sve prijavljene (web, iOS i Android ove endpointe ne pozivaju) |
+| 6 | **Riješeno.** Testni projekt je ciljao `net9.0`, API `net8.0`; deploy workflowi nisu pokretali testove | `tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj`, `.github/workflows/deploy-*.yml` | Testovi se ne vrte automatski; za lokalno pokretanje treba drugi SDK | Testni projekt je na `net8.0`; korak `dotnet test` prije publisha u oba deploy workflowa (vidi 9.2) |
+| 7 | **Riješeno.** Dio poslovnih pravila webshopa je `internal` (`ShopPromo` – popusti promo kodova, `ShopVisitPaths`, `ShopOrders`) | `Features/Shop/ShopPromo.cs`, `ShopVisits.cs`, `ShopCheckout.cs` | Testni projekt ih ne vidi pa izračun popusta nije pokriven testovima | `Properties/InternalsVisibleTo.cs`; testovi u `ShopInternalRulesTests.cs` |
+| 8 | **Riješeno.** `UnitTest1.cs` je bio prazan predložak | `tests/ApexPerformance.Tests/UnitTest1.cs` | Brojao se kao test koji ništa ne provjerava | Obrisan |

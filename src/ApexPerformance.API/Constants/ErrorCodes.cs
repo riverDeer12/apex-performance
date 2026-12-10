@@ -8,6 +8,8 @@ public static class ErrorCodes
     public const string Required = "1000";
     public const string NotValid = "1001";
     public const string DuplicatesNotAllowed = "1002";
+    // New password shorter than AuthenticationSettings.MinPasswordLength.
+    public const string PasswordTooShort = "1003";
 
     // Authentication / Authorization (1100–1199)
     public const string NotAuthorized = "1100";
