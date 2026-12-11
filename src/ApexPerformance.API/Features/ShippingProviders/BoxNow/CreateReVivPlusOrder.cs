@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using ApexPerformance.API.Constants;
 using ApexPerformance.API.Features.Payments;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.Validations;
@@ -37,13 +38,40 @@ public class CreateReVivPlusOrderEndpoint : EndpointWithoutRequest<GetCheckoutSe
         Options(x => x.WithTags("ShippingProviders"));
     }
 
+    // One order at a time, so two visits of the success page at once don't both make a parcel.
+    private static readonly SemaphoreSlim OrderLock = new(1, 1);
+
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
         var sessionId = Route<string>("sessionId", isRequired: true);
 
-        var authorizationSession = await GetBoxNowAuthorizationSession(cancellationToken);
+        await OrderLock.WaitAsync(cancellationToken);
 
-        var checkoutData = await GetCheckoutSessionData(sessionId, cancellationToken);
+        try
+        {
+            await CreateOrder(sessionId, cancellationToken);
+        }
+        finally
+        {
+            OrderLock.Release();
+        }
+    }
+
+    private async Task CreateOrder(string sessionId, CancellationToken cancellationToken)
+    {
+        var (session, checkoutData) = await GetCheckoutSessionData(sessionId, cancellationToken);
+
+        // See ReVivPlusOrder: a parcel only for a paid checkout, and only once.
+        if (!ReVivPlusOrder.IsPaid(session.Status, session.PaymentStatus) || session.PaymentIntent is null)
+            ThrowError(ErrorCodes.NotValid);
+
+        if (ReVivPlusOrder.HasParcel(checkoutData.PaymentIntentMetadata))
+        {
+            await SendAsync(checkoutData, cancellation: cancellationToken);
+            return;
+        }
+
+        var authorizationSession = await GetBoxNowAuthorizationSession(cancellationToken);
 
         checkoutData.PaymentIntentMetadata.TryGetValue("BoxNowLockerId", out var locationId);
 
@@ -112,9 +140,23 @@ public class CreateReVivPlusOrderEndpoint : EndpointWithoutRequest<GetCheckoutSe
         var deliveryResponse = JsonSerializer.Deserialize<BoxNowDeliveryRequestResponse>(responseContent, options) ??
                                throw new InvalidOperationException("BoxNow Delivery Details Were Not Provided.");
 
+        var parcelId = deliveryResponse.Parcels[0].Id;
+
+        // Remembered on the payment, so opening the page again does not make another parcel.
+        await new PaymentIntentService().UpdateAsync(session.PaymentIntent!.Id,
+            new PaymentIntentUpdateOptions
+            {
+                Metadata = new Dictionary<string, string> { [ReVivPlusOrder.ParcelMetadataKey] = parcelId }
+            },
+            requestOptions: new RequestOptions { ApiKey = _configuration["Stripe:ReVivPlus:SecretKey"] },
+            cancellationToken: CancellationToken.None);
+
         BackgroundJob.Enqueue(() =>
-            SendPdfLabel(deliveryResponse.Parcels[0].Id, authorizationSession.AccessToken));
-        
+            SendPdfLabel(parcelId, authorizationSession.AccessToken));
+
+        if (PaymentValidations.IsOutsideEu(session))
+            BackgroundJob.Enqueue(() => SendFiscalizationReminder(session));
+
         await SendAsync(checkoutData, cancellation: cancellationToken);
     }
     
@@ -147,7 +189,7 @@ public class CreateReVivPlusOrderEndpoint : EndpointWithoutRequest<GetCheckoutSe
             pdfLabelStream);
     }
 
-    private async Task<GetCheckoutSessionResponse> GetCheckoutSessionData(string sessionId,
+    private async Task<(Session Session, GetCheckoutSessionResponse Response)> GetCheckoutSessionData(string sessionId,
         CancellationToken cancellationToken)
     {
         var sessionService = new SessionService();
@@ -213,13 +255,8 @@ public class CreateReVivPlusOrderEndpoint : EndpointWithoutRequest<GetCheckoutSe
             session.Customer?.Metadata?.ToDictionary(kv => kv.Key, kv => kv.Value),
             items
         );
-        
-        var isBillingOutsideEu = PaymentValidations.IsOutsideEu(session);
 
-        if (isBillingOutsideEu) BackgroundJob.Enqueue(() => 
-            SendFiscalizationReminder(session));
-
-        return checkoutResponse;
+        return (session, checkoutResponse);
     }
 
     /// <summary>

@@ -49,14 +49,14 @@ public class EmailService : IEmailService
                 _ => "#c62828"
             };
 
-            html = html.Replace("{{ClientFullName}}", client.FullName);
+            html = html.Replace("{{ClientFullName}}", Html(client.FullName));
 
             html = html.Replace("{{Description}}",
                 "Your Appointment has been <span style=\"color:" + statusColor + ";text-decoration: underline;\">"
                 + appointment.AppointmentStatus.Name +
                 "</span>.");
 
-            html = html.Replace("{{AppointmentTime}}", timeSlot.Name);
+            html = html.Replace("{{AppointmentTime}}", Html(timeSlot.Name));
 
             message.Body = new TextPart("html") { Text = html };
 
@@ -85,11 +85,11 @@ public class EmailService : IEmailService
 
             var clientsNames = string.Join(",", clients.Select(x => x.FullName));
 
-            html = html.Replace("{{CoachFullName}}", coach.FullName);
+            html = html.Replace("{{CoachFullName}}", Html(coach.FullName));
 
-            html = html.Replace("{{Clients}}", clientsNames);
+            html = html.Replace("{{Clients}}", Html(clientsNames));
 
-            html = html.Replace("{{AppointmentTime}}", timeSlot.Name);
+            html = html.Replace("{{AppointmentTime}}", Html(timeSlot.Name));
 
             html = html.Replace("{{DashboardLink}}", _configuration["WebAppUrl"] + "/admin/dashboard");
 
@@ -114,7 +114,7 @@ public class EmailService : IEmailService
 
         var html = File.ReadAllText(templatePath);
 
-        html = html.Replace("{{Username}}", user.UserName);
+        html = html.Replace("{{Username}}", Html(user.UserName));
 
         message.Body = new TextPart("html") { Text = html };
 
@@ -138,7 +138,7 @@ public class EmailService : IEmailService
 
         var html = File.ReadAllText(templatePath);
 
-        html = html.Replace("{{Username}}", user.UserName);
+        html = html.Replace("{{Username}}", Html(user.UserName));
 
         html = html.Replace("{{ResetPasswordLink}}", resetPasswordLink);
 
@@ -164,7 +164,7 @@ public class EmailService : IEmailService
 
         var html = File.ReadAllText(templatePath);
 
-        html = html.Replace("{{Username}}", user.UserName);
+        html = html.Replace("{{Username}}", Html(user.UserName));
 
         html = html.Replace("{{SetPasswordLink}}", setPasswordLink);
 
@@ -188,7 +188,7 @@ public class EmailService : IEmailService
 
         var html = File.ReadAllText(templatePath);
 
-        html = html.Replace("{{Username}}", user.UserName);
+        html = html.Replace("{{Username}}", Html(user.UserName));
 
         html = html.Replace("{{SetPasswordLink}}",
             $"{_configuration["WebAppUrl"]}/authentication/reset-password?token={setPasswordToken}");
@@ -224,11 +224,11 @@ public class EmailService : IEmailService
 
             var html = File.ReadAllText(templatePath);
 
-            html = html.Replace("{{ClientFullName}}", client.FullName);
+            html = html.Replace("{{ClientFullName}}", Html(client.FullName));
 
-            html = html.Replace("{{CoachFullName}}", coach.FullName);
+            html = html.Replace("{{CoachFullName}}", Html(coach.FullName));
 
-            html = html.Replace("{{Clients}}", clientsNames);
+            html = html.Replace("{{Clients}}", Html(clientsNames));
 
             html = html.Replace("{{Day}}", appointment.StartTime.ToString("dd.MM.yyyy"));
 
@@ -266,11 +266,11 @@ public class EmailService : IEmailService
 
             var html = File.ReadAllText(templatePath);
 
-            html = html.Replace("{{ClientFullName}}", client.FullName);
+            html = html.Replace("{{ClientFullName}}", Html(client.FullName));
 
-            html = html.Replace("{{CoachFullName}}", coach.FullName);
+            html = html.Replace("{{CoachFullName}}", Html(coach.FullName));
 
-            html = html.Replace("{{Clients}}", clientsNames);
+            html = html.Replace("{{Clients}}", Html(clientsNames));
 
             html = html.Replace("{{Day}}", appointment.StartTime.ToString("dd.MM.yyyy"));
 
@@ -302,7 +302,7 @@ public class EmailService : IEmailService
 
         var html = File.ReadAllText(templatePath);
 
-        html = html.Replace("{{Username}}", client.FullName);
+        html = html.Replace("{{Username}}", Html(client.FullName));
 
         html = html.Replace("{{Schedule}}", schedule);
 
@@ -327,7 +327,7 @@ public class EmailService : IEmailService
 
         var html = File.ReadAllText(templatePath);
 
-        html = html.Replace("{{ClientFullName}}", client.FullName);
+        html = html.Replace("{{ClientFullName}}", Html(client.FullName));
 
         message.Body = new TextPart("html") { Text = html };
 
@@ -350,7 +350,7 @@ public class EmailService : IEmailService
 
         var html = File.ReadAllText(templatePath);
 
-        html = html.Replace("{{ClientFullName}}", client.FullName);
+        html = html.Replace("{{ClientFullName}}", Html(client.FullName));
 
         message.Body = new TextPart("html") { Text = html };
 
@@ -376,11 +376,11 @@ public class EmailService : IEmailService
 
             var html = File.ReadAllText(templatePath);
 
-            html = html.Replace("{{ClientFullName}}", client.FullName);
+            html = html.Replace("{{ClientFullName}}", Html(client.FullName));
 
-            html = html.Replace("{{JoiningClientFullName}}", joiningClient.FullName);
+            html = html.Replace("{{JoiningClientFullName}}", Html(joiningClient.FullName));
 
-            html = html.Replace("{{AppointmentTime}}", appointment.TimeSlot.Name);
+            html = html.Replace("{{AppointmentTime}}", Html(appointment.TimeSlot.Name));
 
             message.Body = new TextPart("html") { Text = html };
 
@@ -447,33 +447,33 @@ public class EmailService : IEmailService
 
         var html = File.ReadAllText(templatePath);
 
-        html = html.Replace("{{ClientFullName}}", checkoutSession.CustomerDetails.Name);
+        html = html.Replace("{{ClientFullName}}", Html(checkoutSession.CustomerDetails?.Name));
         html = html.Replace("{{CheckoutSessionId}}", checkoutSession.Id);
         html = html.Replace("{{OrderDate}}", checkoutSession.Created.ToString("dd.MM.yyyy"));
         html = html.Replace("{{TotalAmount}}", (checkoutSession.AmountTotal / 100m).ToString());
         html = html.Replace("{{Currency}}", checkoutSession.Currency.ToUpper());
-        html = html.Replace("{{PaymentStatus}}", checkoutSession.PaymentStatus);
-        html = html.Replace("{{PaymentMethod}}", checkoutSession.PaymentMethodCollection);
+        html = html.Replace("{{PaymentStatus}}", Html(checkoutSession.PaymentStatus));
+        html = html.Replace("{{PaymentMethod}}", Html(checkoutSession.PaymentMethodCollection));
         
         var address = checkoutSession.CustomerDetails?.Address;
         
         html = html.Replace("{{BillingName}}",
-            checkoutSession.CustomerDetails?.Name ?? string.Empty);
+            Html(checkoutSession.CustomerDetails?.Name));
 
         html = html.Replace("{{BillingLine1}}",
-            address?.Line1 ?? string.Empty);
+            Html(address?.Line1));
 
         html = html.Replace("{{BillingLine2}}",
-            address?.Line2 ?? string.Empty);
+            Html(address?.Line2));
 
         html = html.Replace("{{BillingPostalCode}}",
-            address?.PostalCode ?? string.Empty);
+            Html(address?.PostalCode));
 
         html = html.Replace("{{BillingCity}}",
-            address?.City ?? string.Empty);
+            Html(address?.City));
 
         html = html.Replace("{{BillingCountry}}",
-            address?.Country ?? string.Empty);
+            Html(address?.Country));
         
         message.Body = new TextPart("html") { Text = html };
 
@@ -658,6 +658,13 @@ public class EmailService : IEmailService
         // Thrown, so Hangfire retries it when the mail server is down.
         Send(mail);
     }
+
+    /// <summary>
+    /// A value for an HTML template. Names and addresses are typed in by clients (profile,
+    /// registration, Stripe checkout), so they are encoded: a name like
+    /// &lt;a href="..."&gt; would otherwise be a link in an email from the studio.
+    /// </summary>
+    public static string Html(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
     private void ConnectToMailServer(MimeMessage message)
     {

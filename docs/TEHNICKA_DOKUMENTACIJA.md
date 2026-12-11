@@ -833,7 +833,7 @@ Prihvaćanje pravila suradnje za individualne treninge (`PrivateCoaching`). Vidi
 
 | Metoda | Ruta | Pristup |
 |---|---|---|
-| GET | `api/shipping-providers/box-now/reviv-plus/create-order/{sessionId}` | anonimno |
+| GET | `api/shipping-providers/box-now/reviv-plus/create-order/{sessionId}` | anonimno (pošiljku stvara samo za plaćen checkout i samo jednom; id pošiljke se pamti u metapodacima Stripe plaćanja, ponovni posjet samo vraća narudžbu) |
 
 Nakon plaćene Stripe sesije kreira BoxNow dostavu, e-mailom šalje PDF naljepnicu i podsjetnik za
 fiskalizaciju (`FiscalizationReminderEmail`).
