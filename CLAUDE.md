@@ -7,9 +7,9 @@ Production API: https://apex-performance.fit/api — Test API: https://test.apex
 
 - `production` — the working branch. Make changes here.
 - `test` — deploys to the test API via the "Deploy to Test" GitHub Action, no approval needed.
-- Pushing to `production` triggers "Deploy to Production", which requires a manual approval on the
-  `production` GitHub Environment before it runs (the repo owner approves it in GitHub's UI). This
-  deploy also applies EF Core migrations, so treat it as carefully as a real production release.
+- Pushing to `production` triggers "Deploy to Production". The `production` GitHub Environment only
+  limits which branch may deploy; it has no required reviewer, so the deploy starts right after the push.
+  This deploy also applies EF Core migrations, so treat it as carefully as a real production release.
 
 ## Required workflow for any change
 
@@ -28,16 +28,16 @@ Never push straight to `production` without going through `test` first:
    without asking first, once steps 1–7 are done (the change went through `test`, deployed and was
    verified there). If the push is still denied by a permission check, say so and stop; don't work
    around it.
-10. Tell the user the deploy is waiting on their manual approval of the GitHub Environment gate.
-11. Wait for the user to say they approved it, then re-verify with `gh run view <id> --json status,conclusion`
-    — do not assume the approval took effect just because the user said so; if the run is still `waiting`,
-    say so and wait for them to actually approve it in GitHub.
-12. Once the run is `completed`/`success`, verify the live change against the production API.
+10. Wait for the "Deploy to Production" GitHub Action (`gh run list --branch production`, then
+    `gh run view <id> --json status,conclusion`). If the run is `waiting`, a required reviewer has been
+    added to the `production` Environment since: tell the user it waits for their approval in GitHub,
+    and don't take their word that they approved it; check the run's status again.
+11. Once the run is `completed`/`success`, verify the live change against the production API.
 
 ## Known gotchas
 
 - Migrations run automatically as part of "Deploy to Production" — a schema change merged to `production`
-  is not just a code deploy, it will alter the live database once approved. Double-check migrations are
+  is not just a code deploy, it will alter the live database as soon as the deploy runs. Double-check migrations are
   correct and reversible before pushing.
 - appsettings/Firebase key files were purged from git history entirely during the Azure DevOps → GitHub
   migration — never reintroduce real secrets into tracked files; use the deployment environment's own
