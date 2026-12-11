@@ -5,6 +5,7 @@ using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Database.Entities.Catalog;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.DataTransferObjects;
+using ApexPerformance.API.Utilities;
 using FastEndpoints;
 using FluentValidation;
 using Hangfire;
@@ -80,7 +81,22 @@ public class CreateAppointmentEndpoint : Endpoint<CreateAppointmentRequest, Stat
                 .SingleAsync(x => x.Id == request.TimeSlot,
                     cancellationToken: cancellationToken);
 
-        if (!await CheckValidity(request.StartTime, timeSlot, cancellationToken))
+        var slotAvailable = await CheckValidity(request.StartTime, timeSlot, cancellationToken);
+
+        if (_currentUserService.LoggedUserHasRole(UserRoles.Client))
+        {
+            var ownClientId = await _context.Clients
+                .Where(x => x.UserId == _currentUserService.UserId)
+                .Select(x => (Guid?)x.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var bookingError = ClientBooking.Error(request.Clients, ownClientId, slotAvailable);
+
+            if (bookingError is not null)
+                ThrowError(bookingError);
+        }
+
+        if (!slotAvailable)
         {
             var existingAppointment = await UpdateExistingAppointment(request, cancellationToken, timeSlot, clients);
 
@@ -190,22 +206,11 @@ public class CreateAppointmentEndpoint : Endpoint<CreateAppointmentRequest, Stat
 
         var newClientIds = newClients.Select(x => x.Id).ToList();
 
-        // A coach (or administrator) adding a client to an existing
-        // appointment needs no approval, so instead of a request
-        // only the clients are notified that the client was added.
-        if (_currentUserService.LoggedUserHasRole(UserRoles.Client))
-        {
-            BackgroundJob.Enqueue(() =>
-                SendFcmNotifications(request.Coaches, newClientIds, existingAppointment.Id, timeSlot.Id));
-
-            BackgroundJob.Enqueue(() =>
-                SendEmailNotifications(request.Coaches, newClientIds, existingAppointment.Id, timeSlot.Id));
-        }
-        else
-        {
-            BackgroundJob.Enqueue(() =>
-                SendAddedToAppointmentNotifications(existingClientIds, newClientIds, existingAppointment.Id));
-        }
+        // Only the staff get here (clients join through a join request, see ClientBooking).
+        // A coach (or administrator) adding a client to an existing appointment needs
+        // no approval, so instead of a request only the clients are notified.
+        BackgroundJob.Enqueue(() =>
+            SendAddedToAppointmentNotifications(existingClientIds, newClientIds, existingAppointment.Id));
 
         return existingAppointment;
     }

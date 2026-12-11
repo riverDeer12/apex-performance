@@ -27,6 +27,9 @@ public class JoinAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
     public override void Configure()
     {
         Post("api/appointments/join/{id}");
+        // Approves a client's join request, so only the staff may call it: a client sending
+        // the id of their own request would otherwise join without the coach.
+        Roles(UserRoles.SuperAdmin, UserRoles.Administrator, UserRoles.Coach);
         Options(x => x.WithTags("Appointments"));
     }
 
@@ -37,10 +40,20 @@ public class JoinAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
         var appointmentRequest =
             await _context.AppointmentRequests
                 .Include(appointmentRequest => appointmentRequest.Client)
+                .Include(appointmentRequest => appointmentRequest.AppointmentRequestType)
+                .Include(appointmentRequest => appointmentRequest.AppointmentRequestStatus)
                 .FirstOrDefaultAsync(x => x.Id == appointmentRequestId, cancellationToken: cancellationToken);
 
         if (appointmentRequest is null)
             ThrowError("Appointment Request is not found.");
+
+        // Only a join request still waiting for an answer: not one approved or declined before,
+        // and not a cancelation request.
+        if (appointmentRequest.AppointmentRequestType.Name != BusinessActions.JoinRequest)
+            ThrowError(ErrorCodes.NotValid);
+
+        if (appointmentRequest.AppointmentRequestStatus.Name != BusinessStatuses.Pending)
+            ThrowError(ErrorCodes.AlreadyChanged);
 
         var approvedStatus =
             await _context.AppointmentRequestStatuses.FirstOrDefaultAsync(x => x.Name == BusinessStatuses.Approved,

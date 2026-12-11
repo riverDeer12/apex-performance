@@ -512,13 +512,13 @@ skida kredite i šalje e-mail/push klijentima.
 | GET | `api/appointments/status` | SA, Admin |
 | GET | `api/appointments/my-requests` | Client |
 | GET | `api/appointments/occupied` | Client |
-| POST | `api/appointments` | perm: `CanCreateAppointment` |
+| POST | `api/appointments` | perm: `CanCreateAppointment` (klijent samo za sebe i samo slobodan termin od sutra; u postojeći termin ulazi zahtjevom za pridruživanje) |
 | DELETE | `api/appointments/{id}` | perm: `CanDeleteAppointment` |
 | GET | `api/appointments/approve/{id}` | perm: `CanApproveAppointment` |
 | GET | `api/appointments/decline/{id}` | perm: `CanDeclineAppointment` |
 | GET | `api/appointments/progress/{id}` | perm: `CanProgressAppointment` |
 | GET | `api/appointments/cancel/{id}` | perm: `CanCancelAppointment` |
-| POST | `api/appointments/join/{id}` | prijavljen |
+| POST | `api/appointments/join/{id}` | SuperAdmin, Administrator, Coach (samo zahtjev za pridruživanje na čekanju) |
 
 **AppointmentRequests** (zahtjevi za pridruživanje / otkazivanje):
 
