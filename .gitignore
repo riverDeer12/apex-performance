@@ -10,3 +10,6 @@ src/ApexPerformance.API/appsettings.json
 src/ApexPerformance.API/appsettings.Development.json
 src/ApexPerformance.API/appsettings.Test.json
 src/ApexPerformance.API/*firebase-adminsdk*.json
+
+# Rider/ReSharper user settings
+*.DotSettings.user
