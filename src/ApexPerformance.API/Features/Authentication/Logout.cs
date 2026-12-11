@@ -1,12 +1,17 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Extensions;
 using FastEndpoints;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApexPerformance.API.Features.Authentication;
 
 /// <summary>
-/// Ends the session the request token belongs to.
+/// Ends the session the request token belongs to and deletes the web app's session cookie.
+/// Open without a valid login, so the cookie is deleted also when its session has already
+/// ended (logged in elsewhere, revoked, expired); only a valid login token ends a session.
 /// </summary>
 public sealed class LogoutEndpoint : EndpointWithoutRequest
 {
@@ -20,12 +25,19 @@ public sealed class LogoutEndpoint : EndpointWithoutRequest
     public override void Configure()
     {
         Post("api/authentication/logout");
+        AllowAnonymous();
         Options(x => x.WithTags("Authentication"));
     }
 
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
-        var sessionIdClaim = User.FindFirst(UserSessionSettings.SessionIdClaim)?.Value;
+        // Anonymous endpoints are not authenticated on their own; this runs the same
+        // validation as any other request (header first, then the cookie).
+        var authentication = await HttpContext.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+
+        var sessionIdClaim = authentication.Succeeded
+            ? authentication.Principal.FindFirst(UserSessionSettings.SessionIdClaim)?.Value
+            : null;
 
         if (Guid.TryParse(sessionIdClaim, out var sessionId))
         {
@@ -39,6 +51,8 @@ public sealed class LogoutEndpoint : EndpointWithoutRequest
                         .SetProperty(session => session.UpdatedAt, now),
                     cancellationToken);
         }
+
+        SessionCookie.Delete(HttpContext.Response);
 
         await SendNoContentAsync(cancellationToken);
     }

@@ -53,6 +53,9 @@ public sealed class LoginEndpoint : Endpoint<LoginRequest, LoginResponse>
 
         var jwtToken = await _authenticationService.GenerateJwtToken(user, session.Id, expiresAt);
 
+        // The web app logs in with the cookie; the apps keep using the token in the body.
+        SessionCookie.Append(HttpContext.Response, jwtToken, expiresAt);
+
         await SendAsync(new LoginResponse(jwtToken), cancellation: cancellationToken);
     }
 

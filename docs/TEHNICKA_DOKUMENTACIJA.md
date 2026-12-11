@@ -165,6 +165,14 @@ i `WorkoutMusclesJob.FillMissingAsync` (vidi [poglavlje 5](#5-pozadinski-poslovi
   (`AuthenticationService.GetTokenExpiration`).
 - Token sadrži uloge (`role`), dozvole (`permissions`), `sub` (id korisnika) i `session_id`
   (`UserSessionSettings.SessionIdClaim`).
+- **Kolačić za web** (`Extensions/SessionCookie.cs`): prijava uz body postavlja i kolačić
+  `__Host-apex_session` s istim tokenom (HttpOnly, Secure, SameSite=Strict, Path=/, bez Domain,
+  istječe s tokenom). Web se prijavljuje kolačićem, aplikacije i webshop i dalje šalju Bearer header.
+  Redoslijed tokena: `Authorization` header uvijek ima prednost, zatim `access_token` na chat hubu,
+  zatim kolačić. Kolačić vrijedi samo na zahtjevima s istog origina (`Sec-Fetch-Site: same-origin`,
+  a bez tog zaglavlja `Origin` mora biti `https://` + ovaj host), jer SameSite poddomene poput
+  `test.apex-performance.fit` smatra istim siteom. CORS ostaje bez `AllowCredentials`. Pravila za
+  linkove lozinke vrijede i za token iz kolačića. Odjava briše kolačić, i kad sesija više ne vrijedi.
 - **Jedna sesija po korisniku**: prijava opoziva sve ostale aktivne sesije korisnika
   (`RevokeReason` = `NewLogin`). Webshop ima svoje sesije (`UserSession.Channel` = `Shop`) koje
   prijava u aplikaciju ne gasi i obrnuto.
@@ -566,7 +574,7 @@ Povijest promjena (tko je što promijenio i kada).
 | Metoda | Ruta | Pristup |
 |---|---|---|
 | POST | `api/authentication/login` | anonimno, RL: `login` |
-| POST | `api/authentication/logout` | prijavljen (gasi sesiju tokena) |
+| POST | `api/authentication/logout` | anonimno (gasi sesiju valjanog tokena, uvijek briše kolačić `__Host-apex_session`) |
 | POST | `api/authentication/forgot-password` | anonimno, RL: `password-reset` |
 | POST | `api/authentication/change-username` | prijavljen |
 | GET | `api/authentication/mail-confirmation` | prijavljen |

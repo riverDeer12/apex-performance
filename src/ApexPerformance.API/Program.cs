@@ -38,17 +38,9 @@ builder.Services
             s.SigningKey = configuration["JWTSecretKey"],
         o => o.Events = new JwtBearerEvents
         {
-            // Browsers can't send headers on WebSocket connections,
-            // so the chat hub gets the token in the query string.
-            OnMessageReceived = context =>
-            {
-                var token = context.Request.Query["access_token"];
-
-                if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments(ChatHub.Path))
-                    context.Token = token;
-
-                return Task.CompletedTask;
-            },
+            // Authorization header first, then the chat hub's access_token,
+            // then the web app's session cookie (see SessionCookie).
+            OnMessageReceived = context => SessionCookie.OnMessageReceived(context, ChatHub.Path),
             OnTokenValidated = UserSessionTokenValidation.ValidateAsync
         })
     .AddAuthorization()
