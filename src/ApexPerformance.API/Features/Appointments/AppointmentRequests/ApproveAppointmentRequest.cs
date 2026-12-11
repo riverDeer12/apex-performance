@@ -4,6 +4,7 @@ using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Services;
 using ApexPerformance.API.Services.Interfaces;
+using ApexPerformance.API.Utilities;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -123,6 +124,13 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
     private async Task ChangeAppointmentStatusToCanceled(Appointment appointment, List<Client> clients,
         CancellationToken cancellationToken)
     {
+        var previousStatus = appointment.AppointmentStatus.Name;
+
+        // Already canceled (by the coach, or another request) or declined: the request is
+        // answered, nothing changes and no credits are given back again.
+        if (AppointmentStatusChanges.CancelError(previousStatus) is not null)
+            return;
+
         var updatedStatus = await _context.AppointmentStatuses.SingleAsync(
             x => x.Name == BusinessStatuses.Canceled, cancellationToken: cancellationToken);
 
@@ -135,6 +143,8 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
 
-        await _clientService.AddClientsCredits(clients, 1, cancellationToken);
+        // Only credits that were taken (approved or started); a pending appointment had none.
+        if (AppointmentStatusChanges.RefundsCredits(previousStatus))
+            await _clientService.AddClientsCredits(clients, 1, cancellationToken);
     }
 }
