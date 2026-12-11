@@ -104,9 +104,8 @@ Struktura `src/ApexPerformance.API`:
 | `wwwroot/` | Build Angular web aplikacije (u gitu je samo `index.html`; na serveru se ne prepisuje deployem) |
 
 Ostalo u korijenu repozitorija: `ApexPerformanceCollection/` (Bruno `.bru` kolekcija zahtjeva po
-domenama), `docs/` (API dokumentacija za klijentske aplikacije), `production-pipeline.yml` i
-`test-pipeline.yml` (stari Azure DevOps pipelineovi iz vremena prije prelaska na GitHub; aktualni
-deploy su GitHub Actions).
+domenama) i `docs/` (API dokumentacija za klijentske aplikacije). Deploy rade GitHub Actions
+workflowi u `.github/workflows/`.
 
 ---
 
