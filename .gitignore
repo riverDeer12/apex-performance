@@ -13,3 +13,6 @@ src/ApexPerformance.API/*firebase-adminsdk*.json
 
 # Rider/ReSharper user settings
 *.DotSettings.user
+
+# macOS Finder metadata
+.DS_Store
