@@ -21,8 +21,9 @@ env:
 jobs:
   deploy:
     runs-on: [self-hosted, apex-performance]
-    # This environment requires manual approval before the job runs -
-    # configure a required reviewer under Settings > Environments > production
+    # The production environment only limits which branch may deploy; with no required
+    # reviewer the job runs right after the push. To make it wait for an approval, add
+    # one under Settings > Environments > production > Required reviewers.
     environment: production
     steps:
       - name: Checkout
