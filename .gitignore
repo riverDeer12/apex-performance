@@ -1,6 +1,6 @@
 /.idea/
-/bin/
-/obj/
+bin/
+obj/
 /Logs/
 /ApexPerformance.Tests/obj
 /ApexPerformance.Tests/bin
