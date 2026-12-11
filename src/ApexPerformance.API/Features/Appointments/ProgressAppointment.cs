@@ -21,7 +21,10 @@ public class ProgressAppointmentEndpoint : EndpointWithoutRequest<ProgressAppoin
 
     public override void Configure()
     {
-        Get("api/appointments/progress/{id}");
+        // Changes data, so POST. GET only for app versions released before December 2026; remove it
+        // once those are no longer in use (ApiConventionTests lists these routes).
+        Verbs(Http.POST, Http.GET);
+        Routes("api/appointments/progress/{id}");
         Permissions(UserPermissions.CanProgressAppointment);
         Options(x => x.WithTags("Appointments"));
     }

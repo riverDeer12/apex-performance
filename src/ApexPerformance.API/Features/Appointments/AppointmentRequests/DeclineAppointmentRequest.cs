@@ -16,7 +16,10 @@ public class DeclineAppointmentRequestEndpoint : EndpointWithoutRequest<DeclineA
     
     public override void Configure()
     {
-        Get("api/appointment-requests/decline/{id}");
+        // Changes data, so POST. GET only for app versions released before December 2026; remove it
+        // once those are no longer in use (ApiConventionTests lists these routes).
+        Verbs(Http.POST, Http.GET);
+        Routes("api/appointment-requests/decline/{id}");
         Roles(UserRoles.SuperAdmin, UserRoles.Administrator, UserRoles.Coach);
         Options(x => x.WithTags("AppointmentRequests"));
     }

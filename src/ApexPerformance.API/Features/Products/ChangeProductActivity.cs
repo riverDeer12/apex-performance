@@ -16,7 +16,10 @@ public class ChangeProductActivityEndpoint : EndpointWithoutRequest<int>
 
     public override void Configure()
     {
-        Get("api/products/{id}/activity");
+        // Changes data, so POST. GET only for app versions released before December 2026; remove it
+        // once those are no longer in use (ApiConventionTests lists these routes).
+        Verbs(Http.POST, Http.GET);
+        Routes("api/products/{id}/activity");
         Roles(UserRoles.SuperAdmin, UserRoles.Administrator);
         Options(x => x.WithTags("Products"));
     }

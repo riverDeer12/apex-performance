@@ -9,7 +9,10 @@ public class RunTestEndpoint : EndpointWithoutRequest<string>
 {
     public override void Configure()
     {
-        Get("api/test");
+        // Changes data, so POST. GET only for app versions released before December 2026; remove it
+        // once those are no longer in use (ApiConventionTests lists these routes).
+        Verbs(Http.POST, Http.GET);
+        Routes("api/test");
         // Schedules a job on every call, so it is not open to anyone.
         Roles(UserRoles.SuperAdmin);
         Options(x => x.WithTags("Tests"));

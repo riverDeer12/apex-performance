@@ -18,7 +18,10 @@ public class ChangeCoachTimeSlotActivityEndpoint : EndpointWithoutRequest<Change
 
     public override void Configure()
     {
-        Get("api/time-slots/{timeSlotId}/coach/{coachId}/activity");
+        // Changes data, so POST. GET only for app versions released before December 2026; remove it
+        // once those are no longer in use (ApiConventionTests lists these routes).
+        Verbs(Http.POST, Http.GET);
+        Routes("api/time-slots/{timeSlotId}/coach/{coachId}/activity");
         Roles(UserRoles.SuperAdmin, UserRoles.Administrator, UserRoles.Coach);
         Options(x => x.WithTags("TimeSlots"));
     }

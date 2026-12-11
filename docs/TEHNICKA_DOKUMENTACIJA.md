@@ -1241,6 +1241,16 @@ Dokumenti u `docs/` (na engleskom, za razvoj web i mobilnih aplikacija):
 
 ---
 
+### GET ne mijenja podatke
+
+Radnje koje mijenjaju podatke idu POST-om: odobri/odbij/otkaži/započni termin
+(`api/appointments/{approve|decline|cancel|progress}/{id}`), odobri/odbij zahtjev i pridruživanje
+(`api/appointment-requests/{approve|decline|join}/{id}`), generiranje rasporeda
+(`api/recurring-appointments/generate-next-week`), uključivanje/isključivanje ponavljajućeg termina,
+termina trenera i proizvoda (`.../activity`), potvrda e-maila i `api/test`. Te rute (od 2026-12-11)
+primaju i GET, samo za verzije aplikacija izdane prije toga; GET se uklanja kad se one ugase. Test
+`ApiConventionTests` provjerava da nijedan endpoint koji mijenja podatke nije samo GET.
+
 ## 12. Poznata ograničenja i nalazi
 
 Uočeno pri pisanju dokumentacije i testova (prosinac 2026.). Sve točke su riješene (1 i 2 9. 12. 2026., 3–8 10. 12. 2026.).

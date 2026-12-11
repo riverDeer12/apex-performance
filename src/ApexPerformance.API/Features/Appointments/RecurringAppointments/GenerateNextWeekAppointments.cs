@@ -35,7 +35,10 @@ public class GenerateNextWeekAppointmentsEndpoint : EndpointWithoutRequest<int>
 
     public override void Configure()
     {
-        Get("api/recurring-appointments/generate-next-week");
+        // Changes data, so POST. GET only for app versions released before December 2026; remove it
+        // once those are no longer in use (ApiConventionTests lists these routes).
+        Verbs(Http.POST, Http.GET);
+        Routes("api/recurring-appointments/generate-next-week");
         Roles(UserRoles.Coach);
         Options(x => x.WithTags("RecurringAppointments"));
     }
