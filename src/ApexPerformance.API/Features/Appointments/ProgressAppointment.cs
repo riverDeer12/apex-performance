@@ -1,5 +1,8 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Services.Interfaces;
+using ApexPerformance.API.Utilities;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +28,7 @@ public class ProgressAppointmentEndpoint : EndpointWithoutRequest<ProgressAppoin
         // once those are no longer in use (ApiConventionTests lists these routes).
         Verbs(Http.POST, Http.GET);
         Routes("api/appointments/progress/{id}");
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanProgressAppointment);
         Options(x => x.WithTags("Appointments"));
     }
@@ -35,10 +39,18 @@ public class ProgressAppointmentEndpoint : EndpointWithoutRequest<ProgressAppoin
 
         var appointment =
             await _context.Appointments
+                .Include(appointment => appointment.AppointmentStatus)
                 .FirstOrDefaultAsync(x => x.Id == appointmentId, cancellationToken: cancellationToken);
 
-        if (appointment is null)
+        if (appointment is null ||
+            !await AppointmentAccess.CanManage(_context, Resolve<ICurrentUserService>(), appointment.Id,
+                cancellationToken))
             ThrowError(ErrorCodes.NotFound);
+
+        var statusError = AppointmentStatusChanges.ProgressError(appointment.AppointmentStatus.Name);
+
+        if (statusError is not null)
+            ThrowError(statusError);
 
         var appointmentStatus = await _context.AppointmentStatuses
             .FirstOrDefaultAsync(x => x.Name == nameof(BusinessStatuses.InProgress),

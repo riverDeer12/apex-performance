@@ -1,5 +1,8 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Features.Trainings;
+using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.DataTransferObjects;
 using FastEndpoints;
 using FluentValidation;
@@ -32,6 +35,7 @@ public class UpdateBodyMeasurementEndpoint : Endpoint<UpdateBodyMeasurementReque
     public override void Configure()
     {
         Put("api/body-measurements/{id}");
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanUpdateBodyMeasurement);
         Options(x => x.WithTags("BodyMeasurements"));
     }
@@ -43,7 +47,8 @@ public class UpdateBodyMeasurementEndpoint : Endpoint<UpdateBodyMeasurementReque
         var bodyMeasurement = await _context.BodyMeasurements
             .FirstOrDefaultAsync(x => x.Id == bodyMeasurementId, cancellationToken: cancellationToken);
 
-        if (bodyMeasurement is null)
+        if (bodyMeasurement is null ||
+            !await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), bodyMeasurement.ClientId, cancellationToken))
             ThrowError(ErrorCodes.NotFound);
 
         if (request.Height is > 0)

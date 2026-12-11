@@ -2,6 +2,7 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
+using ApexPerformance.API.Features.Trainings;
 using ApexPerformance.API.Services;
 using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
@@ -50,6 +51,8 @@ public class UpdateClientEndpoint : Endpoint<UpdateClientRequest, UpdateClientRe
     public override void Configure()
     {
         Put("api/clients/{id}");
+        // Credits, plan and coaches are the staff's to set (see StaffAccess).
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanUpdateClient);
         Options(x => x.WithTags("Clients"));
     }
@@ -62,7 +65,9 @@ public class UpdateClientEndpoint : Endpoint<UpdateClientRequest, UpdateClientRe
             await _context.Clients
                 .FirstOrDefaultAsync(x => x.Id == clientId, cancellationToken: cancellationToken);
 
-        if (client is null)
+        if (client is null ||
+            !await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), client.Id,
+                cancellationToken))
             ThrowError(ErrorCodes.NotFound);
 
         client.FirstName = request.FirstName;

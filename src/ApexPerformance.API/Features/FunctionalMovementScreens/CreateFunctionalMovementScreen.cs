@@ -1,5 +1,8 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Features.Trainings;
+using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Database.Entities;
 using FastEndpoints;
 using FluentValidation;
@@ -40,6 +43,11 @@ public class CreateFunctionalMovementScreenEndpoint : Endpoint<CreateFunctionalM
     {
         var client = await _context.Clients
             .SingleAsync(x => x.Id == request.Client, cancellationToken: cancellationToken);
+
+        // A coach only for their own clients.
+        if (!await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), client.Id,
+                cancellationToken))
+            ThrowError(ErrorCodes.NotFound);
 
         var newFunctionalMovementScreen = new FunctionalMovementScreen
         {

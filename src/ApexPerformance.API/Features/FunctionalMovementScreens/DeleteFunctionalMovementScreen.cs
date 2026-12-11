@@ -1,5 +1,8 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Features.Trainings;
+using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Features.BodyMeasurements;
 using ApexPerformance.API.Services;
 using FastEndpoints;
@@ -19,6 +22,7 @@ public class DeleteFunctionalMovementScreenEndpoint : EndpointWithoutRequest<int
     public override void Configure()
     {
         Delete("api/functional-movement-screens/{id}");
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanDeleteFunctionalMovementScreen);
         Options(x => x.WithTags("FunctionalMovementScreens"));
     }
@@ -32,7 +36,8 @@ public class DeleteFunctionalMovementScreenEndpoint : EndpointWithoutRequest<int
                 .FirstOrDefaultAsync(x => x.Id == functionalMovementScreenId, 
                     cancellationToken: cancellationToken);
 
-        if (functionalMovementScreen is null)
+        if (functionalMovementScreen is null ||
+            !await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), functionalMovementScreen.ClientId, cancellationToken))
             ThrowError(ErrorCodes.NotFound);
 
         functionalMovementScreen.Delete();

@@ -1,5 +1,6 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Features.Clients;
 using ApexPerformance.API.Services;
 using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
@@ -28,6 +29,7 @@ public class DeleteAppointmentEndpoint : EndpointWithoutRequest<DeleteAppointmen
     public override void Configure()
     {
         Delete("api/appointments/{id}");
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanDeleteAppointment);
         Options(x => x.WithTags("Appointments"));
     }
@@ -40,7 +42,9 @@ public class DeleteAppointmentEndpoint : EndpointWithoutRequest<DeleteAppointmen
             await _context.Appointments.Include(appointment => appointment.Clients)
                 .FirstOrDefaultAsync(x => x.Id == appointmentId, cancellationToken: cancellationToken);
 
-        if (appointment is null)
+        if (appointment is null ||
+            !await AppointmentAccess.CanManage(_context, Resolve<ICurrentUserService>(), appointment.Id,
+                cancellationToken))
             ThrowError(ErrorCodes.NotFound);
 
         appointment.Delete();

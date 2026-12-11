@@ -1,5 +1,8 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Features.Trainings;
+using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Services;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +25,7 @@ public class DeleteBodyMeasurementEndpoint : EndpointWithoutRequest<DeleteBodyMe
     public override void Configure()
     {
         Delete("api/body-measurements/{id}");
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanDeleteBodyMeasurement);
         Options(x => x.WithTags("BodyMeasurements"));
     }
@@ -34,7 +38,8 @@ public class DeleteBodyMeasurementEndpoint : EndpointWithoutRequest<DeleteBodyMe
             await _context.BodyMeasurements
                 .FirstOrDefaultAsync(x => x.Id == bodyMeasurementId, cancellationToken: cancellationToken);
 
-        if (bodyMeasurement is null)
+        if (bodyMeasurement is null ||
+            !await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), bodyMeasurement.ClientId, cancellationToken))
             ThrowError(ErrorCodes.NotFound);
 
         bodyMeasurement.Delete();

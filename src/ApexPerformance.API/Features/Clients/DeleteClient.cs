@@ -1,5 +1,7 @@
 ﻿using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Features.Trainings;
+using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +21,7 @@ public class DeleteClientEndpoint : EndpointWithoutRequest<DeleteClientResponse>
     public override void Configure()
     {
         Delete("api/clients/{id}");
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanDeleteClient);
         Options(x => x.WithTags("Clients"));
     }
@@ -31,7 +34,9 @@ public class DeleteClientEndpoint : EndpointWithoutRequest<DeleteClientResponse>
             await _context.Clients
                 .FirstOrDefaultAsync(x => x.Id == clientId, cancellationToken: cancellationToken);
 
-        if (client is null)
+        if (client is null ||
+            !await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), client.Id,
+                cancellationToken))
             ThrowError(ErrorCodes.NotFound);
 
         client.Delete();

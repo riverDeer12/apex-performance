@@ -1,7 +1,9 @@
 ﻿using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
+using ApexPerformance.API.Features.Clients;
 using ApexPerformance.API.Services;
+using ApexPerformance.API.Utilities;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.DataTransferObjects;
 using FastEndpoints;
@@ -32,6 +34,8 @@ public class CancelAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
         // once those are no longer in use (ApiConventionTests lists these routes).
         Verbs(Http.POST, Http.GET);
         Routes("api/appointments/cancel/{id}");
+        // Clients send a cancelation request instead (see StaffAccess).
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanCancelAppointment);
         Options(x => x.WithTags("Appointments"));
     }
@@ -44,10 +48,21 @@ public class CancelAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
             await _context.Appointments
                 .Include(appointment => appointment.Clients)
                 .ThenInclude(clientAppointment => clientAppointment.Client).Include(appointment => appointment.TimeSlot)
+                .Include(appointment => appointment.AppointmentStatus)
                 .FirstOrDefaultAsync(x => x.Id == appointmentId, cancellationToken: cancellationToken);
 
-        if (appointment is null)
+        if (appointment is null ||
+            !await AppointmentAccess.CanManage(_context, Resolve<ICurrentUserService>(), appointment.Id,
+                cancellationToken))
             ThrowError(ErrorCodes.NotFound);
+
+        // Cancelling again gave the credits back again (see AppointmentStatusChanges).
+        var previousStatus = appointment.AppointmentStatus.Name;
+
+        var statusError = AppointmentStatusChanges.CancelError(previousStatus);
+
+        if (statusError is not null)
+            ThrowError(statusError);
 
         var appointmentStatus = await _context.AppointmentStatuses
             .FirstOrDefaultAsync(x => x.Name == nameof(BusinessStatuses.Canceled),
@@ -67,7 +82,9 @@ public class CancelAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
 
         var appointmentClients = appointment.Clients.Select(x => x.Client).ToList();
 
-        await _clientService.AddClientsCredits(appointmentClients, 1, cancellationToken);
+        // Only credits that were taken (approved or started) are given back.
+        if (AppointmentStatusChanges.RefundsCredits(previousStatus))
+            await _clientService.AddClientsCredits(appointmentClients, 1, cancellationToken);
 
         var appointmentClientsIds = appointmentClients.Select(x => x.Id).ToList();
         

@@ -521,11 +521,11 @@ skida kredite i šalje e-mail/push klijentima.
 | GET | `api/appointments/my-requests` | Client |
 | GET | `api/appointments/occupied` | Client |
 | POST | `api/appointments` | perm: `CanCreateAppointment` (klijent samo za sebe i samo slobodan termin od sutra; u postojeći termin ulazi zahtjevom za pridruživanje) |
-| DELETE | `api/appointments/{id}` | perm: `CanDeleteAppointment` |
-| GET | `api/appointments/approve/{id}` | perm: `CanApproveAppointment` |
-| GET | `api/appointments/decline/{id}` | perm: `CanDeclineAppointment` |
-| GET | `api/appointments/progress/{id}` | perm: `CanProgressAppointment` |
-| GET | `api/appointments/cancel/{id}` | perm: `CanCancelAppointment` |
+| DELETE | `api/appointments/{id}` | SA, Admin, Coach + perm: `CanDeleteAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
+| GET | `api/appointments/approve/{id}` | SA, Admin, Coach + perm: `CanApproveAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
+| GET | `api/appointments/decline/{id}` | SA, Admin, Coach + perm: `CanDeclineAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
+| GET | `api/appointments/progress/{id}` | SA, Admin, Coach + perm: `CanProgressAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
+| GET | `api/appointments/cancel/{id}` | SA, Admin, Coach + perm: `CanCancelAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
 | POST | `api/appointments/join/{id}` | SuperAdmin, Administrator, Coach (samo zahtjev za pridruživanje na čekanju) |
 
 **AppointmentRequests** (zahtjevi za pridruživanje / otkazivanje):
@@ -593,9 +593,9 @@ Mjerenja tijela klijenta; klijent dobiva push (`body_measurement`) osim ako `Not
 | Metoda | Ruta | Pristup |
 |---|---|---|
 | GET | `api/body-measurements` | prijavljen |
-| POST | `api/body-measurements` | perm: `CanCreateBodyMeasurement` |
-| PUT | `api/body-measurements/{id}` | perm: `CanUpdateBodyMeasurement` |
-| DELETE | `api/body-measurements/{id}` | perm: `CanDeleteBodyMeasurement` |
+| POST | `api/body-measurements` | SA, Admin, Coach + perm: `CanCreateBodyMeasurement`; trener samo za svoje klijente |
+| PUT | `api/body-measurements/{id}` | SA, Admin, Coach + perm: `CanUpdateBodyMeasurement`; trener samo za svoje klijente |
+| DELETE | `api/body-measurements/{id}` | SA, Admin, Coach + perm: `CanDeleteBodyMeasurement`; trener samo za svoje klijente |
 
 ### 4.7 Chat
 
@@ -637,9 +637,9 @@ Cilj i plan klijenta; klijent dobiva push (`client_goal`) pri promjeni.
 | GET | `api/clients/credits` | SA, Admin |
 | GET | `api/clients/coach/{id}` | SA, Admin, Coach |
 | POST | `api/clients/coaches` | perm: `CanGetClients` |
-| POST | `api/clients` | perm: `CanCreateClient` |
-| PUT | `api/clients/{id}` | perm: `CanUpdateClient` (uključuje kredite) |
-| DELETE | `api/clients/{id}` | perm: `CanDeleteClient` |
+| POST | `api/clients` | SA, Admin, Coach + perm: `CanCreateClient` |
+| PUT | `api/clients/{id}` | SA, Admin, Coach + perm: `CanUpdateClient` (uključuje kredite); trener samo za svoje klijente |
+| DELETE | `api/clients/{id}` | SA, Admin, Coach + perm: `CanDeleteClient`; trener samo za svoje klijente |
 
 ### 4.10 Coaches
 
@@ -687,9 +687,9 @@ Registracija FCM tokena uređaja i slanje obavijesti.
 | Metoda | Ruta | Pristup |
 |---|---|---|
 | GET | `api/functional-movement-screens` | prijavljen |
-| POST | `api/functional-movement-screens` | SA, Admin, Coach |
-| PUT | `api/functional-movement-screens/{id}` | SA, Admin, Coach |
-| DELETE | `api/functional-movement-screens/{id}` | perm: `CanDeleteFunctionalMovementScreen` |
+| POST | `api/functional-movement-screens` | SA, Admin, Coach (trener samo za svoje klijente) |
+| PUT | `api/functional-movement-screens/{id}` | SA, Admin, Coach (trener samo za svoje klijente) |
+| DELETE | `api/functional-movement-screens/{id}` | SA, Admin, Coach (trener samo za svoje klijente) |
 
 ### 4.15 Ingredients, MeasurementUnits, Recipes (prehrana)
 

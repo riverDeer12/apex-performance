@@ -1,7 +1,9 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
-using ApexPerformance.API.Database.Entities;
+using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Features.Trainings;
 using ApexPerformance.API.Services.Interfaces;
+using ApexPerformance.API.Database.Entities;
 using FastEndpoints;
 using FluentValidation;
 using Hangfire;
@@ -50,6 +52,7 @@ public class CreateBodyMeasurementEndpoint : Endpoint<CreateBodyMeasurementReque
     public override void Configure()
     {
         Post("api/body-measurements");
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanCreateBodyMeasurement);
         Options(x => x.WithTags("BodyMeasurements"));
     }
@@ -60,7 +63,8 @@ public class CreateBodyMeasurementEndpoint : Endpoint<CreateBodyMeasurementReque
             await _context.Clients.FirstOrDefaultAsync(x => x.Id == request.Client,
                 cancellationToken: cancellationToken);
 
-        if (client is null)
+        if (client is null ||
+            !await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), client.Id, cancellationToken))
             ThrowError(ErrorCodes.NotFound);
 
         var height = request.Height is > 0

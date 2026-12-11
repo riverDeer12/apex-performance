@@ -3,6 +3,8 @@ using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Database.Entities.Catalog;
+using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Utilities;
 using ApexPerformance.API.Services;
 using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
@@ -37,6 +39,7 @@ public class ApproveAppointmentEndpoint : EndpointWithoutRequest<ApproveAppointm
         // once those are no longer in use (ApiConventionTests lists these routes).
         Verbs(Http.POST, Http.GET);
         Routes("api/appointments/approve/{id}");
+        Roles(StaffAccess.Roles);
         Permissions(UserPermissions.CanApproveAppointment);
         Options(x => x.WithTags("Appointments"));
     }
@@ -51,10 +54,19 @@ public class ApproveAppointmentEndpoint : EndpointWithoutRequest<ApproveAppointm
                 .ThenInclude(clientAppointment => clientAppointment.Client)
                 .Include(appointment => appointment.AppointmentType)
                 .Include(appointment => appointment.TimeSlot)
+                .Include(appointment => appointment.AppointmentStatus)
                 .FirstOrDefaultAsync(x => x.Id == appointmentId, cancellationToken: cancellationToken);
 
-        if (appointment is null)
+        if (appointment is null ||
+            !await AppointmentAccess.CanManage(_context, Resolve<ICurrentUserService>(), appointment.Id,
+                cancellationToken))
             ThrowError(ErrorCodes.NotFound);
+
+        // Approving again would take the credits again (see AppointmentStatusChanges).
+        var statusError = AppointmentStatusChanges.ApproveError(appointment.AppointmentStatus.Name);
+
+        if (statusError is not null)
+            ThrowError(statusError);
 
         appointment.AppointmentStatus = await SetNewAppointmentStatus(appointment, cancellationToken);
 
@@ -72,7 +84,9 @@ public class ApproveAppointmentEndpoint : EndpointWithoutRequest<ApproveAppointm
 
         _emailService.SendAppointmentStatus(clients, appointment, appointment.TimeSlot);
 
-        await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
+        // A taken time slot declines it instead: no credits then.
+        if (appointment.AppointmentStatus.Name == BusinessStatuses.Approved)
+            await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
 
         await SendAsync(
             new ApproveAppointmentResponse(appointment.Id, true),

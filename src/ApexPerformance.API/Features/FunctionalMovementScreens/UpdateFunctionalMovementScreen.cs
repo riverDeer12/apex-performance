@@ -1,5 +1,8 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Features.Trainings;
+using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -44,11 +47,18 @@ public class UpdateFunctionalMovementScreenEndpoint : Endpoint<UpdateFunctionalM
             .FirstOrDefaultAsync(x => x.Id == functionalMovementScreenId,
                 cancellationToken: cancellationToken);
 
-        if (functionalMovementScreen is null)
+        if (functionalMovementScreen is null ||
+            !await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), functionalMovementScreen.ClientId, cancellationToken))
             ThrowError(ErrorCodes.NotFound);
         
         var client = await _context.Clients
             .SingleAsync(x => x.Id == request.Client, cancellationToken: cancellationToken);
+
+        // Moving it to another client needs that client to be the coach's too.
+        if (client.Id != functionalMovementScreen.ClientId &&
+            !await TrainingAccess.CanManageClient(_context, Resolve<ICurrentUserService>(), client.Id,
+                cancellationToken))
+            ThrowError(ErrorCodes.NotFound);
 
         functionalMovementScreen.DeepSquat = request.DeepSquat;
         functionalMovementScreen.HurdleStep = request.HurdleStep;
