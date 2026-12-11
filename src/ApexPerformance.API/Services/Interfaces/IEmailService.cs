@@ -184,4 +184,11 @@ public interface IEmailService
     /// <param name="contactEmail">Contact Email.</param>
     /// <param name="alertMessage">What went wrong.</param>
     void SendPriceListAlertEmail(string contactEmail, string alertMessage);
+
+    /// <summary>
+    /// Sends a pro forma invoice to the customer with its PDF attached.
+    /// An error is thrown to the caller when sending fails.
+    /// </summary>
+    void SendInvoiceEmail(Database.Entities.Invoice invoice, Features.Invoices.InvoiceSettings settings, byte[] pdf,
+        string fileName);
 }

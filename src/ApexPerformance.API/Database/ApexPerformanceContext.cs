@@ -129,6 +129,12 @@ public class ApexPerformanceContext : DbContext
 
     public DbSet<ExternalActivity> ExternalActivities { get; set; }
 
+    public DbSet<Invoice> Invoices { get; set; }
+
+    public DbSet<InvoiceItem> InvoiceItems { get; set; }
+
+    public DbSet<MembershipProduct> MembershipProducts { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(Program).Assembly);

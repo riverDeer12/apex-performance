@@ -664,6 +664,49 @@ public class EmailService : IEmailService
     /// registration, Stripe checkout), so they are encoded: a name like
     /// &lt;a href="..."&gt; would otherwise be a link in an email from the studio.
     /// </summary>
+    public void SendInvoiceEmail(Invoice invoice, Features.Invoices.InvoiceSettings settings, byte[] pdf,
+        string fileName)
+    {
+        var message = new MimeMessage();
+
+        message.From.Add(new MailboxAddress(_configuration["MailConfiguration:FromName"],
+            _configuration["MailConfiguration:FromAddress"]));
+
+        message.To.Add(new MailboxAddress(invoice.CustomerName, invoice.CustomerEmail));
+
+        message.Subject = "Predračun " + invoice.Number + " – Apex Performance";
+
+        var paymentDetails = (settings.Iban is null ? "" : "IBAN: " + Html(settings.Iban) + "<br>") +
+                             "Model i poziv na broj: HR00 " +
+                             Html(Features.Invoices.InvoiceNumbering.PaymentReference(invoice.SequenceNumber,
+                                 invoice.Year));
+
+        var html =
+            "<div style=\"font-family:Arial,Helvetica,sans-serif;color:#1b1f29;max-width:600px;margin:0 auto\">" +
+            "<div style=\"border-bottom:3px solid #1f4fd8;padding:16px 0\">" +
+            "<img src=\"https://apex-performance.fit/assets/images/logo_light_theme.png\" width=\"110\" alt=\"Apex Performance\" style=\"display:block;border:0\">" +
+            "</div>" +
+            "<p>Poštovani/a " + Html(invoice.CustomerName) + ",</p>" +
+            "<p>u privitku vam šaljemo predračun <b>" + Html(invoice.Number) + "</b> za uslugu " +
+            Html(Features.Invoices.InvoicePdf.PlanName(invoice.Plan)) + " u iznosu od <b>" +
+            Html(Features.Invoices.InvoicePdf.Money(invoice.Total)) + "</b>, s rokom plaćanja " +
+            Features.Invoices.InvoicePdf.Date(invoice.DueDate) + "</p>" +
+            "<p>" + paymentDetails + "</p>" +
+            "<p>Fiskalizirani račun dobit ćete nakon uplate.</p>" +
+            "<p>Pitanja? Samo odgovorite na ovaj e-mail.</p>" +
+            "<p style=\"color:#5b6475;font-size:12px;margin-top:32px;border-top:1px solid #e3e7ef;padding-top:12px\">" +
+            Html(settings.SellerName) + " · " + Html(settings.SellerAddress) + " · OIB " + Html(settings.SellerOib) +
+            "</p></div>";
+
+        var builder = new BodyBuilder { HtmlBody = html };
+
+        builder.Attachments.Add(fileName, pdf, new ContentType("application", "pdf"));
+
+        message.Body = builder.ToMessageBody();
+
+        Send(message);
+    }
+
     public static string Html(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
     private void ConnectToMailServer(MimeMessage message)
