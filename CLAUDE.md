@@ -24,8 +24,10 @@ Never push straight to `production` without going through `test` first:
 7. Verify the change against the test API before going further — hit the real endpoint (or the frontend
    pointed at it) and confirm the change is actually live; do not fabricate verification.
 8. `git checkout production && git pull origin production --ff-only && git merge test --no-edit`
-9. `git push origin production`. If this is blocked by a permission prompt, stop and ask the user how
-   they'd like to proceed rather than retrying it yourself.
+9. `git push origin production`. The repo owner has given standing permission to push to `production`
+   without asking first, once steps 1–7 are done (the change went through `test`, deployed and was
+   verified there). If the push is still denied by a permission check, say so and stop; don't work
+   around it.
 10. Tell the user the deploy is waiting on their manual approval of the GitHub Environment gate.
 11. Wait for the user to say they approved it, then re-verify with `gh run view <id> --json status,conclusion`
     — do not assume the approval took effect just because the user said so; if the run is still `waiting`,
