@@ -44,3 +44,16 @@ Never push straight to `production` without going through `test` first:
   secret store.
 - `bin/` and `obj/` under `src/ApexPerformance.API/` and `tests/ApexPerformance.Tests/` are build output —
   don't commit them (they should already be untracked/ignored; verify with `git status` before committing).
+
+## Documentation
+
+Keep the docs in step with the code: update them in the same commit as the change, not later.
+
+- `docs/TEHNICKA_DOKUMENTACIJA.md` — the endpoint table (route and who may call it), entities and migrations,
+  configuration keys, background jobs, and anything else a developer needs to know about the change.
+- The topic docs (`docs/*_API.md`, e.g. `SHOP_API.md`, `TRAININGS_API.md`) when the change touches their area —
+  the web and mobile apps are built from them.
+- A change users can see (a new or changed screen, flow, rule or right) also needs the user manual in the web
+  repo, `apex-performance-web/docs/KORISNICKI_PRIRUCNIK.md`. If this session doesn't update it, tell the user it
+  still needs that chapter.
+- If a change needs no doc update, say so when you report it instead of leaving it out silently.
