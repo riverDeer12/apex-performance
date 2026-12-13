@@ -15,7 +15,8 @@ Production API: https://apex-performance.fit/api — Test API: https://test.apex
 
 Never push straight to `production` without going through `test` first:
 
-1. Make the change on `production` (the working tree).
+1. Before starting any work, `git checkout production && git pull origin production --ff-only` so the change is
+   made on the latest code (no need for the user to ask). Then make the change on `production` (the working tree).
 2. `git stash push -u` the changed files (or just the ones relevant to this change).
 3. `git checkout test && git pull origin test --ff-only`
 4. `git stash pop`

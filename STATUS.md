@@ -5,7 +5,7 @@
 - **Projekt:** Apex Performance – API (backend)
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
-- **Verzija:** production = test (6043f90)
+- **Verzija:** production = test (77f678d)
 - **Zadnje ažurirano:** 2026-12-13
 
 ## Zadnje isporučeno
