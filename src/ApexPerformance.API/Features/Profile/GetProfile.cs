@@ -43,7 +43,8 @@ public class GetProfileEndpoint : EndpointWithoutRequest<ProfileResponse>
 
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
-        var profile = await ProfileQueries.GetProfile(_context, _currentUserService.UserId, cancellationToken);
+        var profile = await ProfileQueries.GetProfile(_context, _currentUserService.UserId, cancellationToken,
+            ProfileQueries.IsCoachLoggedInAsClient(_currentUserService));
 
         if (profile is null)
             ThrowError(ErrorCodes.UserNotFound);
@@ -54,8 +55,20 @@ public class GetProfileEndpoint : EndpointWithoutRequest<ProfileResponse>
 
 public static class ProfileQueries
 {
+    /// <summary>
+    /// Token has only the client role (a coach who logged in as a client, see
+    /// <see cref="Authentication.LoginProfiles"/>); for anyone else it changes nothing.
+    /// </summary>
+    public static bool IsCoachLoggedInAsClient(ICurrentUserService currentUserService)
+        => currentUserService.LoggedUserHasRole(UserRoles.Client) &&
+           !currentUserService.LoggedUserHasRole(UserRoles.Coach);
+
+    /// <param name="asClient">
+    /// Logged in as a client: the client profile and only the client role. Otherwise a coach who
+    /// also has their own client profile is shown as the coach.
+    /// </param>
     public static async Task<ProfileResponse?> GetProfile(ApexPerformanceContext context, Guid userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool asClient = false)
     {
         var user = await context.Users
             .AsNoTracking()
@@ -86,14 +99,18 @@ public static class ProfileQueries
             .Select(x => (DateTimeOffset?)x.UpdatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
+        var showClient = user.Client is not null && (asClient || user.Coach is null);
+
         var (type, firstName, lastName, phone) =
-            user.Client is not null ? ("Client", user.Client.FirstName, user.Client.LastName, user.Client.Phone) :
+            showClient ? ("Client", user.Client!.FirstName, user.Client.LastName, user.Client.Phone) :
             user.Coach is not null ? ("Coach", user.Coach.FirstName, user.Coach.LastName, user.Coach.Phone) :
             user.Administrator is not null
                 ? ("Administrator", user.Administrator.FirstName, user.Administrator.LastName, (string?)null)
                 : ((string?)null, (string?)null, (string?)null, (string?)null);
 
-        return new ProfileResponse(user.Id, user.UserName, user.Email, user.Roles, type, firstName, lastName,
+        List<string> roles = asClient && user.Coach is not null ? [UserRoles.Client] : user.Roles;
+
+        return new ProfileResponse(user.Id, user.UserName, user.Email, roles, type, firstName, lastName,
             phone, pictureUpdatedAt is not null, pictureUpdatedAt);
     }
 }

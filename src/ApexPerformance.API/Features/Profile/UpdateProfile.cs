@@ -95,7 +95,8 @@ public class UpdateProfileEndpoint : Endpoint<UpdateProfileRequest, ProfileRespo
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
 
-        await SendAsync((await ProfileQueries.GetProfile(_context, userId, cancellationToken))!,
+        await SendAsync((await ProfileQueries.GetProfile(_context, userId, cancellationToken,
+                ProfileQueries.IsCoachLoggedInAsClient(_currentUserService)))!,
             cancellation: cancellationToken);
     }
 }

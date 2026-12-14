@@ -22,18 +22,32 @@ public class AuthenticationService : IAuthenticationService
     
     public DateTime GetTokenExpiration(bool rememberMe) => DateTime.UtcNow.AddDays(rememberMe ? 30 : 1);
 
-    public async Task<string> GenerateJwtToken(User user, Guid sessionId, DateTime expiresAt)
+    public async Task<string> GenerateJwtToken(User user, Guid sessionId, DateTime expiresAt,
+        IReadOnlyCollection<string>? roles = null)
     {
-        var roles = user.Roles.Select(r => r.Role.Name).ToList();
+        List<string> tokenRoles;
+        List<Guid> roleIds;
 
-        var permissions = await GetUserPermissions(roles, user.Roles);
+        if (roles is null)
+        {
+            tokenRoles = user.Roles.Select(r => r.Role.Name).ToList();
+            roleIds = user.Roles.Select(r => r.RoleId).ToList();
+        }
+        else
+        {
+            tokenRoles = roles.ToList();
+            roleIds = await _context.Roles.Where(x => tokenRoles.Contains(x.Name)).Select(x => x.Id)
+                .ToListAsync();
+        }
+
+        var permissions = await GetUserPermissions(tokenRoles, roleIds);
 
         var jwtToken = JwtBearer.CreateToken(
             options: o =>
             {
                 o.SigningKey = _configuration["JWTSecretKey"] ?? string.Empty;
                 o.ExpireAt = expiresAt;
-                o.User.Roles.AddRange(roles);
+                o.User.Roles.AddRange(tokenRoles);
                 o.User.Permissions.AddRange(permissions);
                 o.User.Claims.Add(
                     ("name", user.UserName),
@@ -46,7 +60,7 @@ public class AuthenticationService : IAuthenticationService
     public string GenerateSetPasswordToken(User user, TimeSpan validFor)
         => PasswordLinkTokens.Create(user, _configuration["JWTSecretKey"] ?? string.Empty, validFor);
 
-    private async Task<List<string>> GetUserPermissions(List<string> roles, ICollection<UserRole> userRoles)
+    private async Task<List<string>> GetUserPermissions(List<string> roles, List<Guid> roleIds)
     {
         var isSuperAdmin = roles.Contains(UserRoles.SuperAdmin);
 
@@ -72,9 +86,7 @@ public class AuthenticationService : IAuthenticationService
         }
 
         var rolesPermissions = await _context.RolePermissions
-            .Where(rolePermission => userRoles
-                .Select(userRole => userRole.RoleId)
-                .Contains(rolePermission.RoleId))
+            .Where(rolePermission => roleIds.Contains(rolePermission.RoleId))
             .ToListAsync();
 
         var permissions = await _context.Permissions.Where(permission =>

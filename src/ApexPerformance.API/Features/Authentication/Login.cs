@@ -12,9 +12,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ApexPerformance.API.Features.Authentication;
 
-public sealed record LoginRequest(string Username, string Password, bool RememberMe);
+/// <param name="Profile">
+/// Coaches choose "Coach" or "Client" (see <see cref="LoginProfiles"/>); empty logs a coach in as a coach.
+/// </param>
+public sealed record LoginRequest(string Username, string Password, bool RememberMe, string? Profile = null);
 
-public sealed record LoginResponse(string Token);
+/// <param name="Profile">Profile this login uses ("Coach" or "Client"), null when the user has no choice.</param>
+/// <param name="Profiles">
+/// Profiles the user can choose from ("Coach", "Client"), empty when there is no choice. The apps show
+/// the choice when there are several and log in again with the chosen one if it is not <paramref name="Profile"/>.
+/// </param>
+public sealed record LoginResponse(string Token, string? Profile = null, IReadOnlyList<string>? Profiles = null);
 
 public sealed class LoginEndpoint : Endpoint<LoginRequest, LoginResponse>
 {
@@ -47,16 +55,28 @@ public sealed class LoginEndpoint : Endpoint<LoginRequest, LoginResponse>
         if (!user.IsValidPassword(request.Password))
             ThrowError(ErrorCodes.WrongUserNameOrPassword);
 
+        var userRoles = user.Roles.Select(x => x.Role.Name).ToList();
+
+        var profiles = LoginProfiles.Available(userRoles);
+
+        if (!LoginProfiles.TryResolve(profiles, request.Profile, out var profile))
+            ThrowError(ErrorCodes.UnauthorizedAction);
+
+        if (profile == LoginProfiles.Client &&
+            await LoginProfiles.EnsureOwnClientProfile(_context, user.Id, cancellationToken) is null)
+            ThrowError(ErrorCodes.NotFound);
+
         var expiresAt = _authenticationService.GetTokenExpiration(request.RememberMe);
 
         var session = await StartUserSession(user.Id, request.RememberMe, expiresAt, cancellationToken);
 
-        var jwtToken = await _authenticationService.GenerateJwtToken(user, session.Id, expiresAt);
+        var jwtToken = await _authenticationService.GenerateJwtToken(user, session.Id, expiresAt,
+            profile is null ? null : LoginProfiles.TokenRoles(userRoles, profile));
 
         // The web app logs in with the cookie; the apps keep using the token in the body.
         SessionCookie.Append(HttpContext.Response, jwtToken, expiresAt);
 
-        await SendAsync(new LoginResponse(jwtToken), cancellation: cancellationToken);
+        await SendAsync(new LoginResponse(jwtToken, profile, profiles), cancellation: cancellationToken);
     }
 
     /// <summary>
@@ -111,5 +131,8 @@ public sealed class LoginRequestValidator : Validator<LoginRequest>
     {
         RuleFor(x => x.Username).NotEmpty();
         RuleFor(x => x.Password).NotEmpty();
+        RuleFor(x => x.Profile)
+            .Must(x => x is null or LoginProfiles.Coach or LoginProfiles.Client)
+            .WithMessage("Profile must be Coach or Client.");
     }
 }

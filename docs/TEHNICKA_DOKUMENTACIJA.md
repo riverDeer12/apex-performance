@@ -160,9 +160,22 @@ i `WorkoutMusclesJob.FillMissingAsync` (vidi [poglavlje 5](#5-pozadinski-poslovi
 
 ### 2.3 Autentikacija (JWT i korisničke sesije)
 
-- **Prijava**: `POST api/authentication/login` (`LoginRequest(Username, Password, RememberMe)`) vraća
-  `LoginResponse(Token)`. Token traje **1 dan**, odnosno **30 dana** uz `RememberMe`
+- **Prijava**: `POST api/authentication/login` (`LoginRequest(Username, Password, RememberMe, Profile?)`) vraća
+  `LoginResponse(Token, Profile, Profiles)`. Token traje **1 dan**, odnosno **30 dana** uz `RememberMe`
   (`AuthenticationService.GetTokenExpiration`).
+- **Prijava trenera kao klijenta** (`Features/Authentication/LoginProfiles.cs`): korisnik s ulogom `Coach`
+  bira profil `Coach` ili `Client` (`Profiles` = `["Coach","Client"]`); ostali nemaju izbor (`Profiles` prazan,
+  `Profile` = `null`; poslani `Client` se zanemaruje, `Coach` vraća `1101`). Trener bez `Profile` (starije
+  aplikacije) prijavljen je kao trener. Aplikacije nakon prijave pokažu izbor kad je `Profiles` duži od 1 i, ako
+  korisnik odabere drugi profil, ponove prijavu s njim (nova sesija zamjenjuje prethodnu).
+  Kao `Client` token ima samo ulogu `Client` i njene dozvole (`GenerateJwtToken(..., roles)`), pa vrijede sva
+  pravila za klijente, a nijedno pravo osoblja. Pri prvoj takvoj prijavi nastaje trenerov **vlastiti klijentski
+  profil**: `Client` na istom korisničkom računu (podaci iz `Coach`, 0 kredita; obrisan se vraća) i `CoachClient`
+  veza na tog trenera. Zato u profilu trenera sebi planira i završava treninge kao svakom svom klijentu, a u
+  profilu klijenta vidi svoje treninge i šalje treninge s drugih uređaja (`api/external-activities`) kao klijent.
+  Vide ga samo on i administratori (ostali treneri vide samo svoje klijente). `api/profile` kao `Client` vraća
+  `ProfileType = Client` i samo ulogu `Client`, inače trener s vlastitim klijentskim profilom ostaje `Coach`.
+  Bez migracije: profil se prepoznaje po istom `UserId` na `Coach` i `Client`.
 - Token sadrži uloge (`role`), dozvole (`permissions`), `sub` (id korisnika) i `session_id`
   (`UserSessionSettings.SessionIdClaim`).
 - **Kolačić za web** (`Extensions/SessionCookie.cs`): prijava uz body postavlja i kolačić
@@ -1208,6 +1221,7 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `AccessSecurityTests.cs` | `HangfireDashboardAuthPolicy` (super admin, token u linku i kolačiću, API token ne otvara dashboard), `UserSessionTokenValidation` (tokeni bez uloga, neispravni `session_id` / `sub`), `User.HashPassword` |
 | `RequestLogRedactionTests.cs` | `AdditionalRequestLogging.Redact` – lozinke, tokeni i tajne se ne logiraju (i u ugniježđenim objektima), skraćivanje na 4000 znakova |
 | `ShopRulesTests.cs` | Webshop: `ShopSettings.ToSlug`, `VariantName`, `FormatPrice`; `ShopCheckoutValidator`, `ShopPromoCheckValidator`, `ShopContactValidator`; `PaymentValidations.IsOutsideEu` |
+| `LoginProfilesTests.cs` | `LoginProfiles` – izbor profila samo za trenere, trener bez profila je trener, klijent bez izbora, token kao klijent samo s ulogom `Client`, vlastiti klijentski profil (nastaje jednom, veza na trenera, obrisan se vraća), `ProfileQueries.IsCoachLoggedInAsClient` |
 | `ValidationAndDatesTests.cs` | `LoginRequestValidator`, `SendMessageValidator` (tekst ili podijeljena vježba, najviše 4000 znakova), `DateExtensions` |
 | `RecordingProxy.cs` | Pomoćna klasa: lažna implementacija bilo kojeg sučelja (npr. `IEmailService`) bez mock paketa |
 | `PasswordHashingTests.cs` | PBKDF2 hash sa solju (stane u stupac), prepoznavanje starog SHA-512 hasha i prelazak na novi pri prijavi, pogrešna lozinka ne mijenja hash, žig linka se mijenja s novim hashem; najmanje 8 znakova (`1003`) u `CreateUserValidator` i `ResetPasswordValidator` |
