@@ -28,7 +28,9 @@ public record InvoiceSettings(
             Value(section["SellerAddress"]) ?? "Trtni 21, Mladenići, Viškovo",
             Value(section["SellerOib"]) ?? "81729432712",
             Value(section["Iban"]),
-            Value(section["BusinessPremise"]) ?? "1",
+            // Fiscalized invoices (issued outside the app) use premise 1 and device 1, so pro forma
+            // numbers take their own premise mark to never look like a fiscalized invoice number.
+            Value(section["BusinessPremise"]) ?? "PP1",
             Value(section["Device"]) ?? "1",
             int.TryParse(section["DueDays"], out var dueDays) && dueDays > 0 ? dueDays : 8);
     }

@@ -294,7 +294,7 @@ public class InvoiceTests
     {
         var invoice = new Invoice
         {
-            Number = "3/1/1", Year = 2026, SequenceNumber = 3, Plan = ClientPlans.PrivateCoaching,
+            Number = "3/PP1/1", Year = 2026, SequenceNumber = 3, Plan = ClientPlans.PrivateCoaching,
             CustomerName = "Đurđa Šimić", CustomerEmail = "d@example.com", Note = "Plaćanje do kraja mjeseca.",
             IssuedAt = DateTimeOffset.UtcNow, DueDate = DateTimeOffset.UtcNow.AddDays(8), Total = 70m,
             Items = [new InvoiceItem { Description = "Personalni trening – čučanj", Quantity = 2, UnitPrice = 35m, Amount = 70m }]
@@ -305,6 +305,14 @@ public class InvoiceTests
 
         Assert.True(pdf.Length > 1000);
         Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+
+    [Fact]
+    public void Pro_forma_numbers_default_to_their_own_premise_mark_not_the_fiscal_one()
+    {
+        var settings = InvoiceSettings.From(new ConfigurationBuilder().Build());
+
+        Assert.Equal("7/PP1/1", InvoiceNumbering.Format(7, settings));
     }
 
     [Theory]
