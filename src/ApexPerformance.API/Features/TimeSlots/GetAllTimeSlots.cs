@@ -1,12 +1,23 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
-using ApexPerformance.API.Shared.DataTransferObjects.TimeSlots;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApexPerformance.API.Features.TimeSlots;
 
-public class GetAllTimeSlotsEndpoint : EndpointWithoutRequest<List<GetTimeSlotResponse>>
+/// <summary>
+/// A time slot in the administrators' list. Activity is set per coach, so Status is true while
+/// at least one coach offers the slot (CoachTimeSlot.IsActive) and false otherwise.
+/// </summary>
+public record GetAllTimeSlotsResponse(
+    Guid Id,
+    string Name,
+    string Day,
+    TimeOnly StartTime,
+    TimeOnly EndTime,
+    bool Status);
+
+public class GetAllTimeSlotsEndpoint : EndpointWithoutRequest<List<GetAllTimeSlotsResponse>>
 {
     private readonly ApexPerformanceContext _context;
 
@@ -25,6 +36,7 @@ public class GetAllTimeSlotsEndpoint : EndpointWithoutRequest<List<GetTimeSlotRe
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
         var timeSlots = (await _context.TimeSlots
+            .Include(x => x.Coaches)
             .OrderBy(x => x.StartTime)
             .ThenBy(x => x.Day)
             .ToListAsync(cancellationToken));
@@ -36,9 +48,9 @@ public class GetAllTimeSlotsEndpoint : EndpointWithoutRequest<List<GetTimeSlotRe
         }
 
         await SendAsync(timeSlots.Select(x
-                => new GetTimeSlotResponse(x.Id, $"{x.StartTime} - {x.EndTime}", 
+                => new GetAllTimeSlotsResponse(x.Id, $"{x.StartTime} - {x.EndTime}",
                     Enum.GetName(typeof(DayOfWeek), x.Day)!,
-                    x.StartTime, x.EndTime))
+                    x.StartTime, x.EndTime, x.Coaches.Any(c => c.IsActive)))
             .ToList(), cancellation: cancellationToken);
     }
 }

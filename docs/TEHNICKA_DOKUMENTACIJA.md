@@ -912,6 +912,10 @@ Vremenski slotovi i dostupnost trenera.
 | GET | `api/time-slots/recurring/available/{id}` | prijavljen |
 | GET | `api/time-slots/{timeSlotId}/coach/{coachId}/activity` | SA, Admin, Coach |
 
+`GET api/time-slots/all` (popis za administratore) za svaki slot vraća `Status`: `true` dok ga barem jedan
+trener nudi (`CoachTimeSlot.IsActive`), inače `false` (i kad ga nijedan trener nema). Aktivnost se i dalje
+mijenja po treneru.
+
 ### 4.31 TrainingTemplates
 
 | Metoda | Ruta | Pristup |
