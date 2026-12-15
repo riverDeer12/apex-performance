@@ -5,18 +5,19 @@
 - **Projekt:** Apex Performance – API (backend)
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
-- **Verzija:** production = test (77f678d)
-- **Zadnje ažurirano:** 2026-12-14
+- **Verzija:** production = test (be18b78)
+- **Zadnje ažurirano:** 2026-12-15
 
 ## Zadnje isporučeno
+- 2026-12-15 Skripta za brisanje noćnih backupa na Google Driveu starijih od 7 dana (uvijek ostaje 7 najnovijih); upute u SERVER_SETUP.md
 - 2026-12-14 GET api/time-slots/all vraća status (aktivno dok termin nudi barem jedan trener)
 - 2026-12-14 Trener se može prijaviti kao klijent (vlastiti klijentski profil za svoje treninge i treninge s drugih uređaja); čeka build, test i deploy
 - 2026-12-13 CLAUDE.md: dokumentacija i STATUS.md ažuriraju se u istom commitu kao promjena
 - 2026-12-11 Pro forma računi za Private/Online Coaching i Membership proizvode (nova migracija: računi i membership proizvodi)
 - 2026-12-11 Sigurnost: klijenti, status termina, mjere i FMS samo za osoblje (treneri za svoje klijente); zahtjeve za pridruživanje odobrava samo osoblje; klijent rezervira samo za sebe i slobodan termin
-- 2026-12-11 Prijava s weba u HttpOnly kolačiću; radnje koje mijenjaju podatke idu POST-om (GET ostaje za stare verzije aplikacija)
 
 ## Čeka
+- Brisanje starih backupa: ugraditi `Remove-OldBackups.ps1` u noćnu backup skriptu na serveru i probati s -DryRun (na vlasniku).
 - Prijava trenera kao klijenta: build, testovi i deploy na test pa production (na vlasniku); web izbor profila pri prijavi, iOS i Android u sljedećim izdanjima.
 - Pravila privatnosti (treninzi s drugih uređaja) objavljuju se zajedno s backendom i aplikacijama (na vlasniku).
 

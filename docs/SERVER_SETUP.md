@@ -146,6 +146,11 @@ in `ApexBackups` on Google Drive, deletes local copies older than a few days, an
 Include the `Uploads` folders of the API (product pictures are files, not in the database). Run it
 once by hand and check the new folder appears on Drive and can be decrypted.
 
+Retention: only after a successful backup, the task runs `docs/scripts/Remove-OldBackups.ps1 -Remote <crypt remote> -Days 7`.
+It deletes night folders in `ApexBackups` older than 7 days, judged by the folder's own time on Drive, never by
+file times (the copied `Uploads` keep old file times), and always keeps the 7 newest folders even if backups
+stop for a while. Deleted folders go to the Drive trash (gone for good after 30 days). Try it first with `-DryRun`.
+
 ### 10. Hand over
 
 Tell the owner what is running, where the secrets were put, what still waits on them (e.g. DNS
