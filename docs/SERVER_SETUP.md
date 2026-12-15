@@ -26,7 +26,7 @@ them anywhere but the place they belong.
   (schema `hangfire`). Production has READ_COMMITTED_SNAPSHOT on (a migration sets it).
 - Not in git, kept only on the server (the deploys never overwrite them):
   `appsettings.json`, `appsettings.Test.json`, `*firebase-adminsdk*.json`, `web.config`,
-  the folders `Logs`, `ApexPerformanceCollection`, `Uploads` (product pictures) of each API folder.
+  the folders `Logs`, `ApexPerformanceCollection`, `Uploads` of each API folder.
 - Deploys: GitHub Actions on self-hosted runners on this server, label `apex-performance`
   (repos `riverDeer12/apex-performance` and `riverDeer12/apex-performance-web`) and label
   `apex-performance-webshop` (repo `riverDeer12/apex-performance-webshop`). Their workflows are in
@@ -143,7 +143,8 @@ automatic renewal; bind it on port 443 with SNI to each Apex site. Do not touch 
 Set up a scheduled task at 02:00 (Croatian time) that backs up the production and test databases
 (`BACKUP DATABASE ... WITH CHECKSUM`; SQL Server Express has no `COMPRESSION`), copies them with rclone (crypt)
 into a new folder in `ApexBackups` on Google Drive, deletes local copies older than a few days, and logs the result.
-Include the API folders with their `Uploads` (product pictures are files, not in the database). Run it
+Include the API folders with their `Uploads` (pictures of the shop, profiles and chat are in the database;
+`Uploads` is normally empty). Run it
 once by hand and check the new folder appears on Drive and can be decrypted.
 
 On the current server this is the task `\Apex\Apex Performance nightly backup`, running

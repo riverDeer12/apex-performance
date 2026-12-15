@@ -443,7 +443,7 @@ Sadržaj poruka i slika je kriptiran (AES-256-GCM, vidi 6.5).
 
 | Entitet | Ključna polja |
 |---|---|
-| `Product` | `Name`, `Description`, `Price`, `IsActive`; 1–N `ProductImage` (`Source` – datoteka u `Uploads/Products/...`) |
+| `Product` | `Name`, `Description`, `Price`, `IsActive`; 1–N `ProductImage` (`Source` – datoteka u `Uploads/Products/...`; tablica je ostala iz starog `POST api/products`, koji je uklonjen, i API je nigdje ne puni ni ne čita) |
 | `Payment` | `Price`, `Quantity`, podaci kupca, `PaymentTypeId`, `PaymentStatusId`; N–N `Product` (`PaymentProduct`) |
 | `PriceListProduct` | `StripeProductId`, `Code`, `Brand`, `NetQuantity`, `UnitOfMeasure`, `Barcode`, `Category`, `AnchorPrice`, `SortOrder` |
 | `PriceListFile` | `FileName`, `Content` (CSV), `PublishedAt`, `Reason`, `PricesJson` |
@@ -826,7 +826,6 @@ automatski i pri promjeni cijene u Stripeu.
 | Metoda | Ruta | Pristup |
 |---|---|---|
 | GET | `api/products` | SA, Admin |
-| POST | `api/products` | SA, Admin, upload (slike u `Uploads/Products`) |
 | PUT / DELETE | `api/products/{id}` | SA, Admin |
 | GET | `api/products/{id}/activity` | SA, Admin |
 | GET | `api/products/public` | anonimno |
