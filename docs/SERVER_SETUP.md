@@ -141,15 +141,61 @@ automatic renewal; bind it on port 443 with SNI to each Apex site. Do not touch 
 ### 9. Nightly backup
 
 Set up a scheduled task at 02:00 (Croatian time) that backs up the production and test databases
-(`BACKUP DATABASE ... WITH COMPRESSION, CHECKSUM`), copies them with rclone (crypt) into a new folder
-in `ApexBackups` on Google Drive, deletes local copies older than a few days, and logs the result.
-Include the `Uploads` folders of the API (product pictures are files, not in the database). Run it
+(`BACKUP DATABASE ... WITH CHECKSUM`; SQL Server Express has no `COMPRESSION`), copies them with rclone (crypt)
+into a new folder in `ApexBackups` on Google Drive, deletes local copies older than a few days, and logs the result.
+Include the API folders with their `Uploads` (product pictures are files, not in the database). Run it
 once by hand and check the new folder appears on Drive and can be decrypted.
 
-Retention: only after a successful backup, the task runs `docs/scripts/Remove-OldBackups.ps1 -Remote <crypt remote> -Days 7`.
-It deletes night folders in `ApexBackups` older than 7 days, judged by the folder's own time on Drive, never by
-file times (the copied `Uploads` keep old file times), and always keeps the 7 newest folders even if backups
-stop for a while. Deleted folders go to the Drive trash (gone for good after 30 days). Try it first with `-DryRun`.
+On the current server this is the task `\Apex\Apex Performance nightly backup`, running
+`C:\apex\backup\apex-backup.ps1` as SYSTEM. Folders on Drive are named `yyyy-MM-dd_HHmm`; the script writes
+its outcome to the production API's `Logs` with `SourceContext` `ApexBackup`, so `ErrorAlertJob` mails a failure.
+
+#### Deleting old backups on Google Drive
+
+Backups on Drive older than 7 days are deleted by the backup script itself, right after `rclone check`
+succeeded (so only after a good backup). Age comes from the date in the folder name; the 7 newest folders are
+never deleted, even if backups stop for a while. A failure here is logged and alerted but does not fail the
+backup. `rclone purge` on Drive moves folders to the Drive trash, emptied for good after 30 days.
+
+Settings, under `$KeepDays` at the top of `apex-backup.ps1`:
+
+```powershell
+$DriveKeepDays    = 7      # backups on Google Drive older than this are deleted
+$DriveKeepAtLeast = 7      # this many newest are never deleted
+$DriveDryRun      = $true  # only logs what it would delete; set to $false once the list looks right
+```
+
+Block, right after the line `Write-Log "Kopirano na Google Drive ($Remote$stamp) i provjereno (rclone check --download)"`
+(it uses the script's own `$Rclone`, `$RcloneConf`, `$Remote`, `Invoke-Native`, `Write-Log` and `Write-AlertLog`;
+`Invoke-Native` matters because Windows PowerShell 5.1 turns rclone's stderr into errors):
+
+```powershell
+    # Brisanje backupa na Google Driveu starijih od $DriveKeepDays dana, po datumu u imenu mape.
+    # Greška ovdje ne ruši backup, ali stiže kao alert e-mail.
+    try {
+        $out = Invoke-Native { & $Rclone lsf $Remote --dirs-only --config $RcloneConf --log-level ERROR }
+        if ($LASTEXITCODE -ne 0) { throw "rclone lsf nije uspio: $($out -join ' ')" }
+        $driveDirs = @($out | ForEach-Object { $_.TrimEnd('/') } | Where-Object { $_ -match '^\d{4}-\d{2}-\d{2}_\d{4}$' } | Sort-Object -Descending)
+        $cutoff = (Get-Date).Date.AddDays(-$DriveKeepDays)
+        $old = @($driveDirs | Select-Object -Skip $DriveKeepAtLeast |
+            Where-Object { [datetime]::ParseExact($_, 'yyyy-MM-dd_HHmm', $null) -lt $cutoff })
+        Write-Log ("Google Drive: {0} backupa, za brisanje {1} (starijih od {2:yyyy-MM-dd})" -f $driveDirs.Count, $old.Count, $cutoff)
+        foreach ($d in $old) {
+            if ($DriveDryRun) { Write-Log "[dry-run] obrisao bih $Remote$d"; continue }
+            $o = Invoke-Native { & $Rclone purge "$Remote$d" --config $RcloneConf --log-level NOTICE }
+            if ($LASTEXITCODE -ne 0) { throw "rclone purge $d nije uspio: $($o -join ' ')" }
+            Write-Log "Obrisan backup na Google Driveu: $d"
+        }
+    }
+    catch {
+        Write-Log "GREŠKA pri brisanju starih backupa na Google Driveu: $($_.Exception.Message)"
+        Write-AlertLog 'Error' "Brisanje starih backupa na Google Driveu nije uspjelo (backup $stamp je uspio)." $_.Exception.Message
+    }
+```
+
+To try it: `Start-ScheduledTask -TaskPath '\Apex\' -TaskName 'Apex Performance nightly backup'` (makes one extra
+backup), then read `C:\apex\backups\logs\backup-yyyyMMdd.log`: it lists the `[dry-run]` folders. If only old
+folders are listed, set `$DriveDryRun = $false`.
 
 ### 10. Hand over
 
