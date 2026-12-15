@@ -35,6 +35,14 @@ Never push straight to `production` without going through `test` first:
     and don't take their word that they approved it; check the run's status again.
 11. Once the run is `completed`/`success`, verify the live change against the production API.
 
+## Branches cleanup
+
+Always delete branches that are already merged into `production` or no longer needed, locally and on GitHub,
+without being asked (after merging work, delete its branch). Never delete `production` or `test`. A merged branch
+(`git branch -r --merged origin/production`) is safe to delete; an unmerged one only when it is clearly obsolete
+(its change was superseded or made pointless) — if unsure, or it may still be in use by another session, ask
+first. Report which branches were deleted.
+
 ## Known gotchas
 
 - Migrations run automatically as part of "Deploy to Production" — a schema change merged to `production`
