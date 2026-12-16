@@ -653,6 +653,7 @@ Cilj i plan klijenta; klijent dobiva push (`client_goal`) pri promjeni.
 | POST | `api/clients` | SA, Admin, Coach + perm: `CanCreateClient` |
 | PUT | `api/clients/{id}` | SA, Admin, Coach + perm: `CanUpdateClient` (uključuje kredite); trener samo za svoje klijente |
 | DELETE | `api/clients/{id}` | SA, Admin, Coach + perm: `CanDeleteClient`; trener samo za svoje klijente |
+| POST | `api/clients/{id}/send-credentials` | SA, Admin, Coach + perm: `CanUpdateClient`; trener samo za svoje klijente. Ponovno šalje mail s pristupnim podacima (novi link za postavljanje lozinke, vrijedi 72 h); neaktivan klijent → 404 |
 
 ### 4.10 Coaches
 
@@ -664,6 +665,7 @@ Cilj i plan klijenta; klijent dobiva push (`client_goal`) pri promjeni.
 | POST | `api/coaches` | SA, Admin |
 | PUT / DELETE | `api/coaches/{id}` | SA, Admin |
 | POST | `api/coaches/{id}/assign-clients` | SA, Admin |
+| POST | `api/coaches/{id}/send-credentials` | SA, Admin. Ponovno šalje mail s pristupnim podacima (novi link za postavljanje lozinke, vrijedi 72 h); neaktivan trener → 404 |
 
 ### 4.11 Dashboard
 

@@ -5,6 +5,7 @@ using ApexPerformance.API.Database.Entities.Catalog;
 using ApexPerformance.API.Features.Appointments;
 using ApexPerformance.API.Features.BodyMeasurements;
 using ApexPerformance.API.Features.Clients;
+using ApexPerformance.API.Features.Coaches;
 using ApexPerformance.API.Features.FunctionalMovementScreens;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Utilities;
@@ -37,6 +38,8 @@ public class StaffAccessTests
             Fake<IClientService>(), Fake<IEmailService>(), Fake<IAuthenticationService>(), Fake<ICurrentUserService>()),
         "update client" => Factory.Create<UpdateClientEndpoint>(NoContext, Fake<IClientService>(), Fake<IEmailService>()),
         "delete client" => Factory.Create<DeleteClientEndpoint>(NoContext),
+        "send client credentials" => Factory.Create<SendClientCredentialsEndpoint>(NoContext, Fake<IEmailService>(),
+            Fake<IAuthenticationService>()),
         "approve appointment" => Factory.Create<ApproveAppointmentEndpoint>(NoContext, Fake<IEmailService>(),
             Fake<IClientService>(), Fake<IAppointmentService>()),
         "decline appointment" => Factory.Create<DeclineAppointmentEndpoint>(NoContext, Fake<IEmailService>()),
@@ -59,6 +62,7 @@ public class StaffAccessTests
     [InlineData("create client")]
     [InlineData("update client")]
     [InlineData("delete client")]
+    [InlineData("send client credentials")]
     [InlineData("approve appointment")]
     [InlineData("decline appointment")]
     [InlineData("cancel appointment")]
@@ -78,6 +82,17 @@ public class StaffAccessTests
         Assert.Equal(Staff.Order(), endpoint.Definition.AllowedRoles!.Order());
         Assert.DoesNotContain(UserRoles.Client, endpoint.Definition.AllowedRoles!);
     }
+    [Fact]
+    public void Sending_coach_credentials_again_is_for_administrators_only()
+    {
+        var endpoint = Factory.Create<SendCoachCredentialsEndpoint>(NoContext, Fake<IEmailService>(),
+            Fake<IAuthenticationService>());
+
+        Assert.False(endpoint.Definition.AnonymousVerbs?.Length > 0);
+        Assert.Equal(new[] { UserRoles.SuperAdmin, UserRoles.Administrator }.Order(),
+            endpoint.Definition.AllowedRoles!.Order());
+    }
+
 
     // Status changes and credits ----------------------------------------------------
 
