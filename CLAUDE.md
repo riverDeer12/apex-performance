@@ -35,6 +35,10 @@ Never push straight to `production` without going through `test` first:
     and don't take their word that they approved it; check the run's status again.
 11. Once the run is `completed`/`success`, verify the live change against the production API.
 
+Push every change as soon as it is done: run the steps above for each change right away, all the way to
+production, without asking. Don't leave a change only in the local checkout and don't hold it back to batch with
+later work. A change that doesn't build or fails tests isn't done: fix it first, never push it just to have pushed.
+
 ## Branches cleanup
 
 Always delete branches that are already merged into `production` or no longer needed, locally and on GitHub,

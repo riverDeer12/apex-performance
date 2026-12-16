@@ -6,15 +6,15 @@
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
 - **Verzija:** production = test (17fd4fe)
-- **Zadnje ažurirano:** 2026-12-15
+- **Zadnje ažurirano:** 2026-12-16
 
 ## Zadnje isporučeno
+- 2026-12-16 CLAUDE.md: svaka izmjena odmah ide na test pa na produkciju, bez skupljanja
 - 2026-12-15 Počišćeni branchevi (36 mergana ili zastarjela obrisana); CLAUDE.md: mergani i nepotrebni branchevi se uvijek brišu
 - 2026-12-15 Uklonjen stari POST api/products (slike u mapu Uploads); nijedna aplikacija ga nije koristila
 - 2026-12-15 Brisanje noćnih backupa na Google Driveu starijih od 7 dana (uvijek ostaje 7 najnovijih) ugrađuje se u apex-backup.ps1 na serveru; upute i kod u SERVER_SETUP.md
 - 2026-12-14 GET api/time-slots/all vraća status (aktivno dok termin nudi barem jedan trener)
 - 2026-12-14 Trener se može prijaviti kao klijent (vlastiti klijentski profil za svoje treninge i treninge s drugih uređaja); čeka build, test i deploy
-- 2026-12-13 CLAUDE.md: dokumentacija i STATUS.md ažuriraju se u istom commitu kao promjena
 
 ## Čeka
 - Brisanje starih backupa: blok je u apex-backup.ps1 i dry-run je prošao (38 mapa za brisanje); uključiti s $DriveDryRun = $false (na vlasniku).
