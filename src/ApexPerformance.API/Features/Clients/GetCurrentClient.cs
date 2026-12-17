@@ -80,7 +80,7 @@ public class GetCurrentClientEndpoint : EndpointWithoutRequest<GetCurrentClientR
 
         var isLocked = false;
 
-        if (client.Credits <= 0 && client.Plan == ClientPlans.PrivateCoaching)
+        if (client.Credits <= 0 && client.Plan == ClientPlans.PrivateCoaching && hasCoach)
         {
             // A coach logged in with their own client profile has a coach on the same user.
             var isCoach = await _context.Coaches.AnyAsync(x => x.UserId == client.UserId, cancellationToken);
@@ -95,7 +95,7 @@ public class GetCurrentClientEndpoint : EndpointWithoutRequest<GetCurrentClientR
                         appointment.EndTime > now,
                     cancellationToken);
 
-            isLocked = ClientLock.IsLocked(client.Plan, client.Credits, isCoach, hasUpcomingTraining);
+            isLocked = ClientLock.IsLocked(client.Plan, client.Credits, isCoach, hasCoach, hasUpcomingTraining);
         }
 
         await SendAsync(new GetCurrentClientResponse(

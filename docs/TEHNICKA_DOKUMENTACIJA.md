@@ -383,7 +383,8 @@ administrator/trener kroz `PUT api/clients/{id}`; odobravanje termina skida 1 kr
 (`PrivateCoaching`) koji nema kredita (`Credits <= 0`) ni odobrenog termina koji još nije završio.
 `GET api/clients/current-client` to šalje kao `isLocked`; web i aplikacije tada zaključaju sve osim
 profila, uz poruku da će ostalo biti dostupno nakon nadoplate kredita. Online coaching i membership ne
-koriste kredite i nikad nisu zaključani, kao ni trener prijavljen kao klijent. API zasad ne odbija
+koriste kredite i nikad nisu zaključani, kao ni trener prijavljen kao klijent ni klijent koji još čeka
+trenera (`hasCoach` false; aplikacije mu pokazuju da čeka trenera). API zasad ne odbija
 pozive zaključanog klijenta (zaključavanje je u klijentskim aplikacijama, kao i pravila suradnje).
 
 ### 3.4 Termini, slotovi, zahtjevi, ponavljajući termini
