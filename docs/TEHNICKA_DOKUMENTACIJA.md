@@ -379,6 +379,13 @@ administrator/trener kroz `PUT api/clients/{id}`; odobravanje termina skida 1 kr
 `LowCreditsAlertEmail`, pri 0 `NoCreditsEmail`, uz push `package_reminder` (`PackageReminderJob`).
 `ClientPackage` računa "odrađeno ovaj mjesec" za početni ekran aplikacija.
 
+**Zaključan klijent (potrošen paket)**: `ClientLock.IsLocked` – klijent s individualnim treninzima
+(`PrivateCoaching`) koji nema kredita (`Credits <= 0`) ni odobrenog termina koji još nije završio.
+`GET api/clients/current-client` to šalje kao `isLocked`; web i aplikacije tada zaključaju sve osim
+profila, uz poruku da će ostalo biti dostupno nakon nadoplate kredita. Online coaching i membership ne
+koriste kredite i nikad nisu zaključani, kao ni trener prijavljen kao klijent. API zasad ne odbija
+pozive zaključanog klijenta (zaključavanje je u klijentskim aplikacijama, kao i pravila suradnje).
+
 ### 3.4 Termini, slotovi, zahtjevi, ponavljajući termini
 
 | Entitet | Ključna polja | Veze |
@@ -646,7 +653,7 @@ Cilj i plan klijenta; klijent dobiva push (`client_goal`) pri promjeni.
 | Metoda | Ruta | Pristup |
 |---|---|---|
 | GET | `api/clients` | SA, Admin, Coach |
-| GET | `api/clients/current-client` | prijavljen (podaci prijavljenog klijenta, paket) |
+| GET | `api/clients/current-client` | prijavljen (podaci prijavljenog klijenta, paket, `isLocked`) |
 | GET | `api/clients/credits` | SA, Admin |
 | GET | `api/clients/coach/{id}` | SA, Admin, Coach |
 | POST | `api/clients/coaches` | perm: `CanGetClients` |

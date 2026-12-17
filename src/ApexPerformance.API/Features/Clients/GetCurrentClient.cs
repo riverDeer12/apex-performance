@@ -22,7 +22,9 @@ public record GetCurrentClientResponse(
     // apps' package "done of total". See ClientPackage.
     int DoneThisMonth,
     // False for a client who registered on the web and has no (active) coach yet.
-    bool HasCoach
+    bool HasCoach,
+    // Package used up: the apps lock everything but the profile. See ClientLock.
+    bool IsLocked
 );
 
 public class GetCurrentClientEndpoint : EndpointWithoutRequest<GetCurrentClientResponse>
@@ -76,6 +78,26 @@ public class GetCurrentClientEndpoint : EndpointWithoutRequest<GetCurrentClientR
         var hasCoach = await _context.CoachClients
             .AnyAsync(x => x.ClientId == client.Id && !x.Coach.IsDeleted, cancellationToken);
 
+        var isLocked = false;
+
+        if (client.Credits <= 0 && client.Plan == ClientPlans.PrivateCoaching)
+        {
+            // A coach logged in with their own client profile has a coach on the same user.
+            var isCoach = await _context.Coaches.AnyAsync(x => x.UserId == client.UserId, cancellationToken);
+
+            var hasUpcomingTraining = await _context.ClientAppointments
+                .Where(x => x.ClientId == client.Id)
+                .Select(x => x.Appointment)
+                .AnyAsync(appointment =>
+                        !appointment.IsDeleted &&
+                        (appointment.AppointmentStatus.Name == BusinessStatuses.Approved ||
+                         appointment.AppointmentStatus.Name == BusinessStatuses.InProgress) &&
+                        appointment.EndTime > now,
+                    cancellationToken);
+
+            isLocked = ClientLock.IsLocked(client.Plan, client.Credits, isCoach, hasUpcomingTraining);
+        }
+
         await SendAsync(new GetCurrentClientResponse(
             client.Id,
             client.FirstName,
@@ -86,7 +108,8 @@ public class GetCurrentClientEndpoint : EndpointWithoutRequest<GetCurrentClientR
             userResponse,
             client.Plan,
             doneThisMonth,
-            hasCoach
-            ), cancellation: cancellationToken);
+            hasCoach,
+            isLocked
+            ),cancellation: cancellationToken);
     }
 }
