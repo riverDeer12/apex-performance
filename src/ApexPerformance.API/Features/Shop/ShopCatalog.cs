@@ -31,18 +31,14 @@ public record ShopProductResponse(
     // Products picked to go with this one; inactive ones are missing from the catalog.
     List<Guid>? RelatedProductIds = null,
     // ShopGenders value, null for products for everyone.
-    string? Gender = null,
-    // Price on the anchor date (ShopSettingsResponse.AnchorPriceDate), shown next to the price; null when none.
-    decimal? AnchorPrice = null);
+    string? Gender = null);
 
 public record ShopSettingsResponse(
     decimal ShippingPrice,
     decimal FreeShippingFrom,
     string? BoxNowPartnerId,
     // Shown to everyone, given to clients of the studio logged in to the shop.
-    decimal ClientDiscountPercent = 0,
-    // Date of the anchor prices, e.g. "2.5.2025.": "Bazna cijena (2.5.2025.)".
-    string? AnchorPriceDate = null);
+    decimal ClientDiscountPercent = 0);
 
 internal static class ShopCatalog
 {
@@ -70,8 +66,7 @@ internal static class ShopCatalog
             product.CreatedAt,
             product.Keywords,
             product.RelatedProductIds,
-            product.Gender,
-            product.AnchorPrice);
+            product.Gender);
 }
 
 /// <summary>
@@ -229,12 +224,10 @@ public class GetShopImageEndpoint : EndpointWithoutRequest
 public class GetShopSettingsEndpoint : EndpointWithoutRequest<ShopSettingsResponse>
 {
     private readonly ShopSettings _settings;
-    private readonly ShopPriceListService _priceList;
 
-    public GetShopSettingsEndpoint(ShopSettings settings, ShopPriceListService priceList)
+    public GetShopSettingsEndpoint(ShopSettings settings)
     {
         _settings = settings;
-        _priceList = priceList;
     }
 
     public override void Configure()
@@ -246,6 +239,5 @@ public class GetShopSettingsEndpoint : EndpointWithoutRequest<ShopSettingsRespon
 
     public override Task HandleAsync(CancellationToken cancellationToken)
         => SendAsync(new ShopSettingsResponse(_settings.ShippingPrice, _settings.FreeShippingFrom,
-            _settings.BoxNowPartnerId, _settings.ClientDiscountPercent, _priceList.AnchorDate),
-            cancellation: cancellationToken);
+            _settings.BoxNowPartnerId, _settings.ClientDiscountPercent), cancellation: cancellationToken);
 }

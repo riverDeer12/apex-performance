@@ -431,7 +431,7 @@ public class EmailService : IEmailService
         ConnectToMailServer(message);
     }
 
-    public void SendShopPriceListAlertEmail(string contactEmail, string alertMessage)
+    public void SendTrainingPriceListAlertEmail(string contactEmail, string alertMessage)
     {
         var message = new MimeMessage();
 
@@ -440,7 +440,7 @@ public class EmailService : IEmailService
 
         message.To.Add(new MailboxAddress(contactEmail, contactEmail));
 
-        message.Subject = "Upozorenje: cjenik za shop.apex-performance.fit nije objavljen";
+        message.Subject = "Upozorenje: cjenik treninga za apex-performance.fit nije objavljen";
 
         message.Body = new TextPart("plain") { Text = alertMessage };
 

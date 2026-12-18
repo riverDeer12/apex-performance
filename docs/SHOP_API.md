@@ -15,46 +15,20 @@ fiscalized receipt.
 | `Shop:ShippingPrice` | `3.50` | BoxNow delivery in EUR. |
 | `Shop:FreeShippingFrom` | `50` | Free delivery from this subtotal on. |
 | `Shop:NotificationEmail` | `gabriel@apex-performance.fit` (production), `info@rdd.software` (elsewhere) | New orders and BoxNow labels. |
-| `PriceList:ApexPerformance:FileNamePrefix` | `INTERNET_TRGOVINA_TRTNI21_VISKOVO_W1_01` | Start of the price list file name, followed by `_DDMMYYYY_HHMM.CSV`. |
-| `PriceList:ApexPerformance:AnchorDate` | `2.5.2025.` | Date of the anchor prices, shown in the file header and in the shop. |
-| `PriceList:ApexPerformance:AlertEmail` | – | Gets an email at 7:45 when no price list was published that day. No email without it. |
 | `BoxNow:ApexPerformance:{ApiUrl, ClientId, ClientSecret, WarehouseId, ContactNumber, ContactEmail, ContactName, PartnerId}` | – | Outside production the `BoxNow:ReVivPlus` values (and partner id 11406) are used while these are missing. Production never borrows them. |
 
 ## Endpoints
 
 Public: `GET /api/shop/products`, `GET /api/shop/products/{slug}`, `GET /api/shop/images/{id}`,
-`GET /api/shop/settings`, `GET /api/shop/price-lists`, `GET /api/shop/price-lists/files/{fileName}`,
-`POST /api/shop/checkout` (rate limited), `GET /api/shop/orders/{id}?sessionId=...`.
+`GET /api/shop/settings`, `POST /api/shop/checkout` (rate limited), `GET /api/shop/orders/{id}?sessionId=...`.
 
 Administrators: `GET|POST /api/shop/admin/products`, `PUT|DELETE /api/shop/admin/products/{id}`,
 `POST|PUT /api/shop/admin/products/{id}/images`, `DELETE /api/shop/admin/products/{id}/images/{imageId}`,
 `GET /api/shop/admin/orders`, `PUT /api/shop/admin/orders/{id}/status`,
 `GET|POST /api/shop/admin/promo-codes`, `PUT|DELETE /api/shop/admin/promo-codes/{id}`,
-`GET /api/shop/admin/stock`, `POST /api/shop/admin/stock/{variantId}`, `GET /api/shop/admin/stock/{variantId}/movements`,
-`POST /api/shop/admin/price-lists/publish`.
+`GET /api/shop/admin/stock`, `POST /api/shop/admin/stock/{variantId}`, `GET /api/shop/admin/stock/{variantId}/movements`.
 
 Public promo check (rate limited): `POST /api/shop/promo-codes/check` with `{ code, items }`.
-
-## Price list and anchor price
-
-The shop publishes a price list every day at 7:30 (Zagreb time) and again whenever a product is saved or
-removed in the administration and its price, or the list of active products, differs from the last file.
-Files are kept 30 days.
-
-- `GET /api/shop/price-lists` → `[{ fileName, publishedAt, reason, url }]`, newest first. `reason` is
-  `Dnevna objava`, `Promjena cijene` or `Ručna objava`. `url` downloads the file.
-- `GET /api/shop/price-lists/files/{fileName}` → the CSV (UTF-8 with BOM, `;`, decimal comma, EUR with VAT).
-  Columns: `NAZIV PROIZVODA; ŠIFRA PROIZVODA; MARKA PROIZVODA; NETO KOLIČINA; JEDINICA MJERE; MALOPRODAJNA CIJENA;
-  CIJENA ZA JEDINICU MJERE; MPC ZA VRIJEME POSEBNOG OBLIKA PRODAJE; NAJNIŽA CIJENA U POSLJEDNIH 30 DANA;
-  BAZNA CIJENA (<date>); BARKOD; KATEGORIJA PROIZVODA`. One row per active product, quantity 1 `kom`.
-- `POST /api/shop/admin/price-lists/publish` publishes right away and returns the new file.
-
-Products carry `anchorPrice` (null when there is none) in `GET /api/shop/products[/{slug}]`, and
-`GET /api/shop/settings` gives `anchorPriceDate` (e.g. `2.5.2025.`); the shop shows
-"Bazna cijena (2.5.2025.): 32,00 €" next to the price. The administration saves `code`, `barcode`, `brand` and
-`anchorPrice` with the product (`POST|PUT /api/shop/admin/products`): a missing field is left as it is, `""`
-(or `0` for `anchorPrice`) clears it. Without a code the slug in capitals is used, without a brand
-"Apex Performance".
 
 ## Promo codes
 

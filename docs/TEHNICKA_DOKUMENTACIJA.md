@@ -125,7 +125,7 @@ workflowi u `.github/workflows/`.
 - Scoped poslovni servisi: `IAppointmentService`, `IAuthenticationService`, `IClientService`,
   `ICoachService`, `ICurrentUserService`, `IIngredientService`, `IEmailService`, `IRecipeService`,
   `IRecurringAppointmentService`, `ITimeSlotService`, `IUserService`, `IPersonalRecordService`,
-  `IPriceListService`, `ShopSettings`, `ShopOrderService`, `ShopPriceListService`, `ShopPaymentEvents`.
+  `IPriceListService`, `ShopSettings`, `ShopOrderService`, `TrainingPriceListService`, `ShopPaymentEvents`.
 - Singletoni: `IChatEncryptionService`, `IFcmService`, `INotificationService`,
   `IUserIdProvider` → `SubClaimUserIdProvider`, Stripe `ProductService` / `PriceService`.
 - `AddSignalR()`, `AddApiRateLimiting()`.
@@ -455,12 +455,13 @@ Sadržaj poruka i slika je kriptiran (AES-256-GCM, vidi 6.5).
 | `Payment` | `Price`, `Quantity`, podaci kupca, `PaymentTypeId`, `PaymentStatusId`; N–N `Product` (`PaymentProduct`) |
 | `PriceListProduct` | `StripeProductId`, `Code`, `Brand`, `NetQuantity`, `UnitOfMeasure`, `Barcode`, `Category`, `AnchorPrice`, `SortOrder` |
 | `PriceListFile` | `FileName`, `Content` (CSV), `PublishedAt`, `Reason`, `PricesJson` |
+| `TrainingPriceListFile` | Isto kao `PriceListFile`, za cjenik paketa treninga (`PricesJson` po šifri paketa); čuva se 30 dana |
 
 ### 3.10 Webshop (`shop.apex-performance.fit`)
 
 | Entitet | Ključna polja |
 |---|---|
-| `ShopProduct` | `Name`, `Slug`, `Description`, `Category`, `Gender`, `Price`, `IsActive`, `SortOrder`, `Keywords`, `RelatedProductIds`; za cjenik `Code`, `Barcode`, `Brand`, `AnchorPrice` (bazna cijena) |
+| `ShopProduct` | `Name`, `Slug`, `Description`, `Category`, `Gender`, `Price`, `IsActive`, `SortOrder`, `Keywords`, `RelatedProductIds` |
 | `ShopProductVariant` | `ProductId`, `Size`, `Color`, `Stock`, `SortOrder`, `IsDeleted` |
 | `ShopProductImage` | `ProductId`, `ContentType`, `Data` (slika u bazi), `SortOrder` |
 | `ShopOrder` | `Number`, `Status`, podaci kupca, `Subtotal`, `PromoCode`, `Discount`, `CustomerUserId`, `ClientDiscountPercent`, `ShippingPrice`, `Total`, `StripeSessionId`, `StripePaymentIntentId`, BoxNow paketomat i `BoxNowParcelId`, `HasStockIssue`, `PaidAt`, `ShippedAt`, povrati i sporovi |
@@ -469,7 +470,6 @@ Sadržaj poruka i slika je kriptiran (AES-256-GCM, vidi 6.5).
 | `ShopStockMovement` | `VariantId`, `Change`, `StockAfter`, `Reason`, `Note`, `OrderId` |
 | `ShopStockAlert` | `VariantId`, `Email`, `NotifiedAt` |
 | `ShopFavorite` | `UserId`, `ProductId`, `Size`, `Color` |
-| `ShopPriceListFile` | `FileName`, `Content` (CSV), `PublishedAt`, `Reason`, `PricesJson` (cijene po id-u proizvoda); dnevni cjenik shopa, čuva se 30 dana |
 | `ShopConfig` | `ShippingPrice`, `FreeShippingFrom`, `ClientDiscountPercent`, `NotificationEmail` |
 | `ShopStripeEvent` | `Id`, `Type`, `ReceivedAt` (idempotentnost webhooka) |
 
@@ -485,7 +485,7 @@ neuspjelo otvaranje Stripe sesije otkazuju narudžbu i time oslobađaju komade.
 ### 3.11 Migracije
 
 - EF Core migracije su u `Database/Migrations` (prva `20250627082856_Init00`, zadnja u vrijeme
-  pisanja `20261218205644_Added shop price list`; snapshot `ApexPerformanceContextModelSnapshot`).
+  pisanja `20261218214144_Training price list instead of shop price list` (uklanja stupce i tablicu cjenika shopa iz `Added shop price list` i dodaje `TrainingPriceListFiles`); snapshot `ApexPerformanceContextModelSnapshot`).
   Jedna stara migracija (`20250828165828_RemovedCoachManyToMany00`) je isključena iz kompilacije u
   csproju.
 - `ApexPerformanceContextFactory` (design-time) čita `DefaultConnection` iz lokalnog
@@ -831,6 +831,16 @@ automatski i pri promjeni cijene u Stripeu.
 | GET / PUT | `api/price-lists/reviv-plus/products` | SA, Admin |
 | POST | `api/price-lists/reviv-plus/publish` | SA, Admin |
 | POST | `api/price-lists/reviv-plus/stripe-webhook` | anonimno (Stripe potpis) |
+| GET | `api/price-lists/trainings/packages` | anonimno (paketi treninga s cijenom i baznom cijenom, datum bazne cijene) |
+| GET | `api/price-lists/trainings`, `api/price-lists/trainings/files/{fileName}` | anonimno (cjenici treninga zadnjih 30 dana, CSV) |
+| POST | `api/price-lists/trainings/publish` | SA, Admin |
+
+**Cjenik treninga** (`Features/PriceLists/TrainingPriceList.cs`): paketi (8, 10 i 12 treninga) s cijenom i
+baznom cijenom zapisani su u `TrainingPriceListService.Packages` – cijena se mijenja tamo i deployem.
+Cjenik (isti CSV format kao ReViv Plus, `PriceListCsv`; jedinica „trening”, cijena po treningu, najniža cijena u
+zadnjih 30 dana) objavljuje se svaki dan u 7:30, a pri startu aplikacije ako se cijene razlikuju od zadnje
+datoteke (ili je nema). Naslovnica weba čita pakete iz `packages`, a stranica `/cjenici` popis datoteka.
+Webshop nema baznih cijena ni cjenika.
 
 ### 4.25 Products (ReViv Plus proizvodi)
 
@@ -903,21 +913,11 @@ paketomat. Administracija: `SuperAdmin` i `Administrator` (`ShopAdmin.Roles`). V
 | GET | `api/shop/admin/stock/{variantId}/movements` | SA, Admin |
 | GET / PUT | `api/shop/admin/settings` | SA, Admin |
 | GET | `api/shop/admin/stats` | SA, Admin |
-| GET | `api/shop/price-lists`, `api/shop/price-lists/files/{fileName}` | anonimno (cjenici zadnjih 30 dana, CSV) |
-| POST | `api/shop/admin/price-lists/publish` | SA, Admin |
 
 Checkout uvijek provjerava cijene i zalihu u bazi (nikad ne vjeruje pregledniku), sprema narudžbu u
 stanju čekanja i otvara Stripe Checkout. Klijenti studija prijavljeni u shop dobivaju popust
 (`ShopConfig.ClientDiscountPercent`).
 
-**Dnevni cjenik i bazna cijena** (`Features/Shop/ShopPriceList.cs`, po uzoru na ReViv Plus): `ShopPriceListService`
-svaki dan u 7:30 (`ShopPriceListJob`) objavljuje CSV svih aktivnih proizvoda u istom formatu kao ReViv Plus
-(`PriceListCsv`: UTF-8, `;`, decimalni zarez, EUR s PDV-om; 1 kom po retku; šifra = `Code` ili slug velikim
-slovima, marka = `Brand` ili „Apex Performance”; najniža cijena u zadnjih 30 dana iz objavljenih datoteka;
-prazna bazna cijena kad je proizvod nema). Spremanje, dodavanje ili brisanje proizvoda u administraciji
-stavlja u red `PublishIfPricesChangedAsync`, koji objavljuje novu datoteku samo ako se cijena ili popis
-proizvoda razlikuje od zadnje datoteke. Datoteke starije od 30 dana brišu se pri objavi. Katalog vraća
-`anchorPrice` po proizvodu, a `api/shop/settings` datum bazne cijene (`anchorPriceDate`).
 
 ### 4.30 TimeSlots
 
@@ -1014,8 +1014,8 @@ navedeno.
 | `ShopOrderSyncJob` (`shop-order-sync`) | `*/5 * * * *` | UTC | Potvrđuje plaćene shop narudžbe čiji kupac se nije vratio u shop i otkazuje istekle checkoute |
 | `PriceListJob` (`reviv-plus-price-list`) | `30 7 * * *` | HR | Objavljuje dnevni ReViv Plus cjenik |
 | `PriceListJob` (`reviv-plus-price-list-check`) | `45 7 * * *` | HR | Ako cjenik još nije objavljen, šalje alert e-mail (`PriceList:ReVivPlus:AlertEmail`) |
-| `ShopPriceListJob` (`apex-shop-price-list`) | `30 7 * * *` | HR | Objavljuje dnevni cjenik webshopa (shop.apex-performance.fit) |
-| `ShopPriceListJob` (`apex-shop-price-list-check`) | `45 7 * * *` | HR | Ako cjenik shopa još nije objavljen, šalje alert e-mail (`PriceList:ApexPerformance:AlertEmail`) |
+| `TrainingPriceListJob` (`apex-training-price-list`) | `30 7 * * *` | HR | Objavljuje dnevni cjenik paketa treninga (pri startu briše stare poslove `apex-shop-price-list*`) |
+| `TrainingPriceListJob` (`apex-training-price-list-check`) | `45 7 * * *` | HR | Ako cjenik treninga još nije objavljen, šalje alert e-mail (`PriceList:Trainings:AlertEmail`) |
 
 ### 5.2 Jednokratni / odgođeni poslovi
 
@@ -1024,7 +1024,7 @@ navedeno.
 | `AppointmentReminderJob` | 2 h prije odobrenog termina | Push klijentima (`appointment_reminder`). Jedan posao po terminu, nova satnica zamjenjuje stari; pri startu `ScheduleUpcoming` zakazuje podsjetnike koji nedostaju |
 | `TrainingEndReminderJob` | 1 h nakon starta treninga | Push treneru koji je pokrenuo trening, ako još traje (`training_end_reminder`); trening se ne završava automatski |
 | `LiveActivityPushJob` | Nakon starta, kraja, izmjene ili brisanja treninga | Start/update/end Live Activityja na iPhoneima klijenta i trenera |
-| `ShopPriceListService.PublishIfPricesChangedAsync` | Spremanje/brisanje shop proizvoda | Nova datoteka cjenika ako se cijene promijenile |
+| `TrainingPriceListService.PublishIfPricesChangedAsync` | Pri startu | Nova datoteka cjenika treninga ako se cijene promijenile ili je još nema |
 | `TrainingNotificationJob` | Trener doda/izmijeni trening | Push klijentu (`training`) |
 | `PackageReminderJob` | Uz e-mail o niskim/nultim kreditima | Push `package_reminder` ("Paket uskoro istječe" / "Paket je istekao") |
 | `EmailJob` (`IEmailJob`) | Na zahtjev | Slanje e-maila dobrodošlice |
@@ -1050,7 +1050,7 @@ Metode: `SendAppointmentStatus`, `SendAppointmentRequestEmail`, `SendForgotPassw
 `SendJoinedAppointmentEmail`, `SendBoxNowPdfLabel`, `SendFiscalizationReminderEmail`,
 `SendWorkoutsImportFinishedEmail`, `SendErrorAlertEmail`, `SendShopEmail` (HTML generiran u kodu,
 `ShopEmails`; opcionalni reply-to i privitak), `SendInquiryEmail`, `SendNewRegistrationEmail`,
-`SendPriceListAlertEmail`, `SendShopPriceListAlertEmail`.
+`SendPriceListAlertEmail`, `SendTrainingPriceListAlertEmail`.
 
 ### 6.2 Predlošci (`Templates/`)
 
@@ -1168,7 +1168,7 @@ Samo nazivi – vrijednosti su na serveru.
 | `BoxNow:ReVivPlus:{ApiUrl, ClientId, ClientSecret, WarehouseId, ContactNumber, ContactEmail, ContactName, BoxNowLockerId}` | BoxNow za ReViv Plus |
 | `Shop:Url`, `Shop:ShippingPrice`, `Shop:FreeShippingFrom`, `Shop:NotificationEmail` | Webshop (dio se može promijeniti i kroz `api/shop/admin/settings` / `ShopConfig`) |
 | `PriceList:ReVivPlus:FileNamePrefix`, `AnchorDate`, `AlertEmail` | Dnevni cjenik |
-| `PriceList:ApexPerformance:FileNamePrefix` (zadano `INTERNET_TRGOVINA_TRTNI21_VISKOVO_W1_01`), `AnchorDate` (zadano `2.5.2025.`), `AlertEmail` (bez zadane vrijednosti) | Dnevni cjenik webshopa |
+| `PriceList:Trainings:FileNamePrefix` (zadano `CJENIK_USLUGA_APEX_PERFORMANCE_VISKOVO`), `AnchorDate` (zadano `2.5.2025.`), `AlertEmail` (bez zadane vrijednosti) | Dnevni cjenik paketa treninga |
 | `Serilog` sekcija | Logiranje (`ReadFrom.Configuration`) |
 
 ---

@@ -16,10 +16,6 @@ public class ShopProductConfiguration : IEntityTypeConfiguration<ShopProduct>
         builder.Property(e => e.Category).HasMaxLength(100);
         builder.Property(e => e.Gender).HasMaxLength(20);
         builder.Property(e => e.Price).HasPrecision(10, 2);
-        builder.Property(e => e.Code).HasMaxLength(50);
-        builder.Property(e => e.Barcode).HasMaxLength(50);
-        builder.Property(e => e.Brand).HasMaxLength(100);
-        builder.Property(e => e.AnchorPrice).HasPrecision(10, 2);
 
         builder.HasMany(e => e.Variants)
             .WithOne(e => e.Product)
@@ -262,21 +258,5 @@ public class ShopFavoriteConfiguration : IEntityTypeConfiguration<ShopFavorite>
         builder.HasIndex(e => new { e.UserId, e.ProductId }).IsUnique();
 
         builder.ToTable("ShopFavorites");
-    }
-}
-
-public class ShopPriceListFileConfiguration : IEntityTypeConfiguration<ShopPriceListFile>
-{
-    public void Configure(EntityTypeBuilder<ShopPriceListFile> builder)
-    {
-        builder.HasKey(e => e.Id);
-
-        builder.Property(e => e.FileName).HasMaxLength(200);
-        builder.Property(e => e.Reason).HasMaxLength(50);
-
-        builder.HasIndex(e => e.FileName).IsUnique();
-        builder.HasIndex(e => e.PublishedAt);
-
-        builder.ToTable("ShopPriceListFiles");
     }
 }
