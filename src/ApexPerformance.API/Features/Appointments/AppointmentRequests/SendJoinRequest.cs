@@ -27,9 +27,8 @@ public class SendJoinRequestEndpoint : EndpointWithoutRequest<StatusResponse>
 
     public override void Configure()
     {
-        // Changes data, so POST. GET only for app versions released before December 2026; remove it
-        // once those are no longer in use (ApiConventionTests lists these routes).
-        Verbs(Http.POST, Http.GET);
+        // Changes data, so POST only (GET for old app versions was removed in December 2026).
+        Verbs(Http.POST);
         Routes("api/appointment-requests/join/{id}");
         Options(x => x.WithTags("AppointmentRequests"));
     }

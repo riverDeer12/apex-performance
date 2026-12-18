@@ -8,9 +8,8 @@ namespace ApexPerformance.Tests;
 /// </summary>
 public partial class ApiConventionTests
 {
-    // Routes that still take GET next to POST, for app versions released before December 2026.
-    // When those are gone: remove Http.GET from these endpoints and this list.
-    private static readonly string[] OldAppRoutes =
+    // Routes that took GET next to POST for old app versions until December 2026; now only POST.
+    private static readonly string[] FormerGetRoutes =
     [
         "api/appointments/approve/{id}", "api/appointments/decline/{id}", "api/appointments/cancel/{id}",
         "api/appointments/progress/{id}", "api/appointment-requests/approve/{id}",
@@ -73,12 +72,12 @@ public partial class ApiConventionTests
     }
 
     [Fact]
-    public void Old_app_routes_take_post_and_still_get()
+    public void Former_get_routes_take_only_post()
     {
         var code = string.Join("\n", Directory.GetFiles(FeaturesFolder(), "*.cs", SearchOption.AllDirectories)
             .Select(File.ReadAllText));
 
-        foreach (var route in OldAppRoutes)
+        foreach (var route in FormerGetRoutes)
         {
             var at = code.IndexOf($"Routes(\"{route}\")", StringComparison.Ordinal);
             Assert.True(at >= 0, $"{route} is not declared with Routes(...)");
@@ -86,7 +85,18 @@ public partial class ApiConventionTests
             // Verbs(...) is on the line before Routes(...).
             var verbs = code[code.LastIndexOf("Verbs(", at, StringComparison.Ordinal)..at];
             Assert.Contains("Http.POST", verbs);
-            Assert.Contains("Http.GET", verbs);
+            Assert.DoesNotContain("Http.GET", verbs);
         }
+    }
+
+    [Fact]
+    public void No_endpoint_takes_get_next_to_post()
+    {
+        var offenders = Directory.GetFiles(FeaturesFolder(), "*.cs", SearchOption.AllDirectories)
+            .Where(file => File.ReadAllText(file).Contains("Http.GET"))
+            .Select(Path.GetFileName)
+            .ToList();
+
+        Assert.Empty(offenders);
     }
 }

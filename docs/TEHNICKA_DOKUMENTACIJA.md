@@ -400,7 +400,7 @@ pozive zaključanog klijenta (zaključavanje je u klijentskim aplikacijama, kao 
 Tijek: klijent traži termin (status `Pending`) ili se pridružuje / traži otkazivanje
 (`AppointmentRequest`); trener ili administrator odobrava/odbija; `DeclineExpiredRequestsJob`
 automatski odbija zahtjeve na koje nitko nije odgovorio prije početka termina. Ponavljajući termini
-generiraju termine sljedećeg tjedna (`GET api/recurring-appointments/generate-next-week`), a klijenti
+generiraju termine sljedećeg tjedna (`POST api/recurring-appointments/generate-next-week`), a klijenti
 dobivaju e-mail s tjednim rasporedom.
 
 ### 3.5 Treninzi, vježbe, predlošci, rekordi
@@ -543,10 +543,10 @@ skida kredite i šalje e-mail/push klijentima.
 | GET | `api/appointments/occupied` | Client |
 | POST | `api/appointments` | perm: `CanCreateAppointment` (klijent samo za sebe i samo slobodan termin od sutra; u postojeći termin ulazi zahtjevom za pridruživanje) |
 | DELETE | `api/appointments/{id}` | SA, Admin, Coach + perm: `CanDeleteAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
-| GET | `api/appointments/approve/{id}` | SA, Admin, Coach + perm: `CanApproveAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
-| GET | `api/appointments/decline/{id}` | SA, Admin, Coach + perm: `CanDeclineAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
-| GET | `api/appointments/progress/{id}` | SA, Admin, Coach + perm: `CanProgressAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
-| GET | `api/appointments/cancel/{id}` | SA, Admin, Coach + perm: `CanCancelAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
+| POST | `api/appointments/approve/{id}` | SA, Admin, Coach + perm: `CanApproveAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
+| POST | `api/appointments/decline/{id}` | SA, Admin, Coach + perm: `CanDeclineAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
+| POST | `api/appointments/progress/{id}` | SA, Admin, Coach + perm: `CanProgressAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
+| POST | `api/appointments/cancel/{id}` | SA, Admin, Coach + perm: `CanCancelAppointment`; trener samo termine koje vodi ili s njegovim klijentima; dopušteni prijelazi statusa i krediti u `Utilities/AppointmentStatusChanges.cs` |
 | POST | `api/appointments/join/{id}` | SuperAdmin, Administrator, Coach (samo zahtjev za pridruživanje na čekanju) |
 
 **AppointmentRequests** (zahtjevi za pridruživanje / otkazivanje):
@@ -555,10 +555,10 @@ skida kredite i šalje e-mail/push klijentima.
 |---|---|---|
 | GET | `api/appointment-requests` | prijavljen |
 | GET | `api/appointment-requests/pending` | prijavljen |
-| GET | `api/appointment-requests/join/{id}` | prijavljen |
+| POST | `api/appointment-requests/join/{id}` | prijavljen |
 | POST | `api/appointment-requests/cancelation/{id}` | prijavljen |
-| GET | `api/appointment-requests/approve/{id}` | SA, Admin, Coach |
-| GET | `api/appointment-requests/decline/{id}` | SA, Admin, Coach |
+| POST | `api/appointment-requests/approve/{id}` | SA, Admin, Coach |
+| POST | `api/appointment-requests/decline/{id}` | SA, Admin, Coach |
 
 **AppointmentStatuses, AppointmentTypes, AppointmentLocations**:
 
@@ -579,8 +579,8 @@ skida kredite i šalje e-mail/push klijentima.
 | GET | `api/recurring-appointments` | prijavljen |
 | POST | `api/recurring-appointments` | perm: `CanCreateRecurringAppointment` |
 | PUT / DELETE | `api/recurring-appointments/{id}` | SA, Admin, Coach |
-| GET | `api/recurring-appointments/{id}/activity` | SA, Admin, Coach |
-| GET | `api/recurring-appointments/generate-next-week` | Coach |
+| POST | `api/recurring-appointments/{id}/activity` | SA, Admin, Coach |
+| POST | `api/recurring-appointments/generate-next-week` | Coach |
 
 ### 4.3 AuditLogs
 
@@ -598,7 +598,7 @@ Povijest promjena (tko je što promijenio i kada).
 | POST | `api/authentication/logout` | anonimno (gasi sesiju valjanog tokena, uvijek briše kolačić `__Host-apex_session`) |
 | POST | `api/authentication/forgot-password` | anonimno, RL: `password-reset` |
 | POST | `api/authentication/change-username` | prijavljen |
-| GET | `api/authentication/mail-confirmation` | prijavljen |
+| POST | `api/authentication/mail-confirmation` | prijavljen |
 
 ### 4.5 BackgroundJobs
 
@@ -837,7 +837,7 @@ automatski i pri promjeni cijene u Stripeu.
 |---|---|---|
 | GET | `api/products` | SA, Admin |
 | PUT / DELETE | `api/products/{id}` | SA, Admin |
-| GET | `api/products/{id}/activity` | SA, Admin |
+| POST | `api/products/{id}/activity` | SA, Admin |
 | GET | `api/products/public` | anonimno |
 | POST | `api/products/stripe` | anonimno (proizvodi i cijene iz Stripea) |
 
@@ -919,7 +919,7 @@ Vremenski slotovi i dostupnost trenera.
 | POST | `api/time-slots/coach` | SA, Admin |
 | POST | `api/time-slots/available` | prijavljen |
 | GET | `api/time-slots/recurring/available/{id}` | prijavljen |
-| GET | `api/time-slots/{timeSlotId}/coach/{coachId}/activity` | SA, Admin, Coach |
+| POST | `api/time-slots/{timeSlotId}/coach/{coachId}/activity` | SA, Admin, Coach |
 
 `GET api/time-slots/all` (popis za administratore) za svaki slot vraća `Status`: `true` dok ga barem jedan
 trener nudi (`CoachTimeSlot.IsActive`), inače `false` (i kad ga nijedan trener nema). Aktivnost se i dalje
@@ -980,7 +980,7 @@ prijevod preko Google Translatea i e-mail sa sažetkom; jezici HR, EN, IT). Vidi
 
 | Metoda | Ruta | Pristup |
 |---|---|---|
-| GET | `api/test` | SA (`Features/RunTest.cs`) |
+| POST | `api/test` | SA (`Features/RunTest.cs`) |
 
 ---
 
@@ -1281,9 +1281,9 @@ Radnje koje mijenjaju podatke idu POST-om: odobri/odbij/otkaži/započni termin
 (`api/appointments/{approve|decline|cancel|progress}/{id}`), odobri/odbij zahtjev i pridruživanje
 (`api/appointment-requests/{approve|decline|join}/{id}`), generiranje rasporeda
 (`api/recurring-appointments/generate-next-week`), uključivanje/isključivanje ponavljajućeg termina,
-termina trenera i proizvoda (`.../activity`), potvrda e-maila i `api/test`. Te rute (od 2026-12-11)
-primaju i GET, samo za verzije aplikacija izdane prije toga; GET se uklanja kad se one ugase. Test
-`ApiConventionTests` provjerava da nijedan endpoint koji mijenja podatke nije samo GET.
+termina trenera i proizvoda (`.../activity`), potvrda e-maila i `api/test`. Te rute su od 2026-12-11
+do 2026-12-18 primale i GET za starije verzije aplikacija; sada primaju samo POST (GET vraća 404/405).
+Test `ApiConventionTests` provjerava da nijedan endpoint koji mijenja podatke ne prima GET.
 
 ## 12. Poznata ograničenja i nalazi
 

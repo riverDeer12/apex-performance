@@ -50,8 +50,8 @@ Android), in each device's language (`PushTexts.AppointmentReminder`), the time 
 coaches are separated by ", ", no coach leaves out " · …".
 
 - `AppointmentReminderJob` (Hangfire, scheduled for start − 2 h) by `AppointmentReminderJob.Schedule`, called
-  when an appointment is created approved (`POST /appointments` by a coach, `GET
-  /recurring-appointments/generate-next-week`), approved (`GET /appointments/approve/{id}`) or gets new clients
+  when an appointment is created approved (`POST /appointments` by a coach, `POST
+  /recurring-appointments/generate-next-week`), approved (`POST /appointments/approve/{id}`) or gets new clients
   (`POST /appointments` on an existing one, join requests approved). Once per appointment: the job id and start
   are kept in a Hangfire hash (`appointment-reminder:{id}`), so the same start schedules nothing again and a new
   start replaces the earlier job. At startup, approved appointments ahead without a reminder get one (appointments
