@@ -15,7 +15,8 @@ public record PriceListRow(
     decimal Price,
     decimal? SpecialSalePrice,
     decimal LowestPriceLast30Days,
-    decimal AnchorPrice,
+    // Empty in the file for products that had no price on the anchor date.
+    decimal? AnchorPrice,
     string? Barcode,
     string Category);
 
@@ -65,7 +66,7 @@ public static class PriceListCsv
                 FormatPrice(unitPrice),
                 row.SpecialSalePrice is null ? "" : FormatPrice(row.SpecialSalePrice.Value),
                 FormatPrice(row.LowestPriceLast30Days),
-                FormatPrice(row.AnchorPrice),
+                row.AnchorPrice is null ? "" : FormatPrice(row.AnchorPrice.Value),
                 row.Barcode ?? "",
                 row.Category);
         }

@@ -185,6 +185,9 @@ public interface IEmailService
     /// <param name="alertMessage">What went wrong.</param>
     void SendPriceListAlertEmail(string contactEmail, string alertMessage);
 
+    // To the developer: the daily price list of shop.apex-performance.fit was not published on time.
+    void SendShopPriceListAlertEmail(string contactEmail, string alertMessage);
+
     /// <summary>
     /// Sends a pro forma invoice to the customer with its PDF attached.
     /// An error is thrown to the caller when sending fails.

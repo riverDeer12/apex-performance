@@ -431,6 +431,22 @@ public class EmailService : IEmailService
         ConnectToMailServer(message);
     }
 
+    public void SendShopPriceListAlertEmail(string contactEmail, string alertMessage)
+    {
+        var message = new MimeMessage();
+
+        message.From.Add(new MailboxAddress("Apex Performance",
+            _configuration["MailConfiguration:FromAddress"]));
+
+        message.To.Add(new MailboxAddress(contactEmail, contactEmail));
+
+        message.Subject = "Upozorenje: cjenik za shop.apex-performance.fit nije objavljen";
+
+        message.Body = new TextPart("plain") { Text = alertMessage };
+
+        ConnectToMailServer(message);
+    }
+
     public void SendFiscalizationReminderEmail(string contactEmail, Session checkoutSession)
     {
         var message = new MimeMessage();

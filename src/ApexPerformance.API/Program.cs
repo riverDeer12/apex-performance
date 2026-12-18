@@ -70,6 +70,7 @@ builder.Services.AddScoped<IPersonalRecordService, PersonalRecordService>();
 builder.Services.AddScoped<IPriceListService, PriceListService>();
 builder.Services.AddScoped<ShopSettings>();
 builder.Services.AddScoped<ShopOrderService>();
+builder.Services.AddScoped<ShopPriceListService>();
 builder.Services.AddScoped<ShopPaymentEvents>();
 builder.Services.AddSingleton<IChatEncryptionService, ChatEncryptionService>();
 
@@ -87,6 +88,7 @@ builder.Services.AddScoped<ShopOrderSyncJob>();
 builder.Services.AddScoped<TrainingNotificationJob>();
 builder.Services.AddScoped<PackageReminderJob>();
 builder.Services.AddScoped<PriceListJob>();
+builder.Services.AddScoped<ShopPriceListJob>();
 
 builder.Host.UseSerilog((context, config)
     => config.ReadFrom.Configuration(context.Configuration));
@@ -206,6 +208,7 @@ MonthlyReviewReminderJob.ScheduleJob();
 ErrorAlertJob.ScheduleJob(app.Environment, app.Configuration);
 ShopOrderSyncJob.ScheduleJob();
 PriceListJob.Schedule();
+ShopPriceListJob.Schedule();
 
 // Reminders of approved appointments ahead that have none (approved before reminders existed).
 BackgroundJob.Enqueue<AppointmentReminderJob>(job => job.ScheduleUpcoming());

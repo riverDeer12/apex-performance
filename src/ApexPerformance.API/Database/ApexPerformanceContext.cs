@@ -125,6 +125,8 @@ public class ApexPerformanceContext : DbContext
 
     public DbSet<ShopFavorite> ShopFavorites { get; set; }
 
+    public DbSet<ShopPriceListFile> ShopPriceListFiles { get; set; }
+
     public DbSet<FavoriteWorkout> FavoriteWorkouts { get; set; }
 
     public DbSet<ExternalActivity> ExternalActivities { get; set; }

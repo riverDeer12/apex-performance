@@ -29,7 +29,13 @@ public record ShopAdminProductResponse(
     List<ShopAdminVariantDto> Variants,
     List<string> Keywords,
     List<Guid> RelatedProductIds,
-    string? Gender);
+    string? Gender,
+    // Daily price list: product code (the slug in capitals when empty), barcode, brand
+    // ("Apex Performance" when empty) and the anchor price ("bazna cijena").
+    string? Code = null,
+    string? Barcode = null,
+    string? Brand = null,
+    decimal? AnchorPrice = null);
 
 public record SaveShopProductRequest(
     string Name,
@@ -47,7 +53,12 @@ public record SaveShopProductRequest(
     // Products that go with this one, in the shown order; left as they are when missing.
     List<Guid>? RelatedProductIds = null,
     // ShopGenders value, null for products for everyone.
-    string? Gender = null);
+    string? Gender = null,
+    // Price list fields, left as they are when missing; "" (or 0 for the anchor price) clears them.
+    string? Code = null,
+    string? Barcode = null,
+    string? Brand = null,
+    decimal? AnchorPrice = null);
 
 public record ReorderShopImagesRequest(List<Guid> ImageIds);
 
@@ -66,7 +77,11 @@ internal static class ShopAdmin
                 .ToList(),
             product.Keywords,
             product.RelatedProductIds,
-            product.Gender);
+            product.Gender,
+            product.Code,
+            product.Barcode,
+            product.Brand,
+            product.AnchorPrice);
 
     public static async Task<ShopAdminProductResponse> Load(ApexPerformanceContext context, Guid id,
         CancellationToken cancellationToken)
@@ -107,6 +122,18 @@ internal static class ShopAdmin
         product.IsActive = request.IsActive;
         product.SortOrder = request.SortOrder;
         product.Gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender;
+
+        if (request.Code is not null)
+            product.Code = Clean(request.Code);
+
+        if (request.Barcode is not null)
+            product.Barcode = Clean(request.Barcode);
+
+        if (request.Brand is not null)
+            product.Brand = Clean(request.Brand);
+
+        if (request.AnchorPrice is not null)
+            product.AnchorPrice = request.AnchorPrice > 0 ? request.AnchorPrice : null;
 
         if (request.Keywords is not null)
             product.Keywords = request.Keywords
@@ -173,6 +200,10 @@ public sealed class SaveShopProductValidator : Validator<SaveShopProductRequest>
         RuleFor(x => x.Category).NotEmpty().WithMessage(ErrorCodes.Required).MaximumLength(100).WithMessage(ErrorCodes.NotValid);
         RuleFor(x => x.Price).GreaterThan(0).WithMessage(ErrorCodes.NotValid).LessThan(100000).WithMessage(ErrorCodes.NotValid);
         RuleFor(x => x.Variants).NotEmpty().WithMessage(ErrorCodes.Required);
+        RuleFor(x => x.Code).MaximumLength(50).WithMessage(ErrorCodes.NotValid);
+        RuleFor(x => x.Barcode).MaximumLength(50).WithMessage(ErrorCodes.NotValid);
+        RuleFor(x => x.Brand).MaximumLength(100).WithMessage(ErrorCodes.NotValid);
+        RuleFor(x => x.AnchorPrice).InclusiveBetween(0, 99999.99m).WithMessage(ErrorCodes.NotValid);
         // Grouped ones are "group: value", e.g. "materijal: pamuk".
         RuleFor(x => x.Keywords).Must(x => x is null || x.Count <= 30).WithMessage(ErrorCodes.NotValid);
         RuleForEach(x => x.Keywords).MaximumLength(60).WithMessage(ErrorCodes.NotValid);
@@ -251,6 +282,8 @@ public class CreateShopProductEndpoint : Endpoint<SaveShopProductRequest, ShopAd
         _context.ShopProducts.Add(product);
         await _context.SaveChangesAsync(cancellationToken);
 
+        ShopPriceListService.PublishIfChangedLater();
+
         await SendAsync(await ShopAdmin.Load(_context, product.Id, cancellationToken), cancellation: cancellationToken);
     }
 }
@@ -291,6 +324,9 @@ public class UpdateShopProductEndpoint : Endpoint<SaveShopProductRequest, ShopAd
 
         await _context.SaveChangesAsync(cancellationToken);
 
+        // A new price or a product shown or hidden changes the price list.
+        ShopPriceListService.PublishIfChangedLater();
+
         await SendAsync(await ShopAdmin.Load(_context, product.Id, cancellationToken), cancellation: cancellationToken);
     }
 }
@@ -329,6 +365,8 @@ public class DeleteShopProductEndpoint : EndpointWithoutRequest
         product.Slug = $"deleted-{product.Id:N}";
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        ShopPriceListService.PublishIfChangedLater();
 
         await SendNoContentAsync(cancellationToken);
     }

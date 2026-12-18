@@ -23,6 +23,13 @@ public class ShopProduct : BaseEntity
 
     public decimal Price { get; set; }
 
+    // Daily price list (ShopPriceListService): product code, barcode and brand of the row,
+    // and the anchor price, the price on the anchor date ("bazna cijena"), shown next to the price.
+    public string? Code { get; set; }
+    public string? Barcode { get; set; }
+    public string? Brand { get; set; }
+    public decimal? AnchorPrice { get; set; }
+
     // Only active products are shown in the shop.
     public bool IsActive { get; set; }
 
