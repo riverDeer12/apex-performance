@@ -1282,7 +1282,8 @@ Radnje koje mijenjaju podatke idu POST-om: odobri/odbij/otkaži/započni termin
 (`api/appointment-requests/{approve|decline|join}/{id}`), generiranje rasporeda
 (`api/recurring-appointments/generate-next-week`), uključivanje/isključivanje ponavljajućeg termina,
 termina trenera i proizvoda (`.../activity`), potvrda e-maila i `api/test`. Te rute su od 2026-12-11
-do 2026-12-18 primale i GET za starije verzije aplikacija; sada primaju samo POST (GET vraća 404/405).
+do 2026-12-18 primale i GET za starije verzije aplikacija; sada primaju samo POST (GET više ne dolazi do endpointa nego ga hvata
+fallback weba i vraća HTML stranicu, bez ikakve promjene podataka).
 Test `ApiConventionTests` provjerava da nijedan endpoint koji mijenja podatke ne prima GET.
 
 ## 12. Poznata ograničenja i nalazi
