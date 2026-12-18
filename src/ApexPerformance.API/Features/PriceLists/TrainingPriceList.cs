@@ -43,7 +43,9 @@ public class TrainingPriceListService
     ];
 
     private const string DefaultFileNamePrefix = "CJENIK_USLUGA_APEX_PERFORMANCE_VISKOVO";
-    private const string DefaultAnchorDate = "2.5.2025.";
+    // Pravilnik o isticanju bazne cijene (NN 132/2026, from 17.11.2026.): for services and goods other than
+    // food, drinks, cosmetics and household goods the base price is the price on 10.9.2026.
+    private const string DefaultAnchorDate = "10.9.2026.";
 
     private readonly ApexPerformanceContext _context;
     private readonly IConfiguration _configuration;
@@ -109,8 +111,9 @@ public class TrainingPriceListService
     }
 
     /// <summary>
-    /// Publishes a new file when a package or its price differs from the last file
-    /// (or there is none yet). Runs at start-up, so a deploy with new prices publishes them.
+    /// Publishes a new file when a package, its price, its anchor price or the anchor date
+    /// differs from the last file (or there is none yet). Runs at start-up, so a deploy
+    /// with new prices publishes them.
     /// </summary>
     [DisableConcurrentExecution(timeoutInSeconds: 120)]
     public async Task PublishIfPricesChangedAsync()
@@ -119,8 +122,24 @@ public class TrainingPriceListService
             .OrderByDescending(x => x.PublishedAt)
             .FirstOrDefaultAsync();
 
-        if (lastFile is null || PricesDiffer(CurrentPrices(), ReadPrices(lastFile.PricesJson)))
+        if (lastFile is null || PricesDiffer(CurrentPrices(), ReadPrices(lastFile.PricesJson)) ||
+            !lastFile.Content.StartsWith(Header()) || AnchorPricesDiffer(lastFile.Content))
             await PublishAsync(PriceListPublishReasons.PriceChange);
+    }
+
+    // First line of the file, it names the anchor date.
+    private string Header() => PriceListCsv.Build([], AnchorDate);
+
+    // Rows of the last file without the lowest price, which depends on earlier files.
+    public static bool AnchorPricesDiffer(string content)
+    {
+        var rows = content.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1)
+            .Select(x => x.Split(';'))
+            .Where(x => x.Length >= 10)
+            .ToDictionary(x => x[1], x => x[9]);
+
+        return Packages.Any(x => !rows.TryGetValue(x.Code, out var anchor) ||
+                                 anchor != (x.AnchorPrice is null ? "" : PriceListCsv.FormatPrice(x.AnchorPrice.Value)));
     }
 
     public static bool PricesDiffer(IReadOnlyDictionary<string, decimal> current,

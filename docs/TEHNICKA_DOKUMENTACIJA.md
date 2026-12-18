@@ -839,7 +839,7 @@ automatski i pri promjeni cijene u Stripeu.
 baznom cijenom zapisani su u `TrainingPriceListService.Packages` – cijena se mijenja tamo i deployem.
 Cjenik (isti CSV format kao ReViv Plus, `PriceListCsv`; jedinica „trening”, cijena po treningu, najniža cijena u
 zadnjih 30 dana) objavljuje se svaki dan u 7:30, a pri startu aplikacije ako se cijene razlikuju od zadnje
-datoteke (ili je nema). Naslovnica weba čita pakete iz `packages`, a stranica `/cjenici` popis datoteka.
+datoteke, ako se promijenila bazna cijena ili datum bazne cijene, ili ako datoteke još nema. Naslovnica weba čita pakete iz `packages`, a stranica `/cjenici` popis datoteka.
 Webshop nema baznih cijena ni cjenika.
 
 ### 4.25 Products (ReViv Plus proizvodi)
@@ -1168,7 +1168,7 @@ Samo nazivi – vrijednosti su na serveru.
 | `BoxNow:ReVivPlus:{ApiUrl, ClientId, ClientSecret, WarehouseId, ContactNumber, ContactEmail, ContactName, BoxNowLockerId}` | BoxNow za ReViv Plus |
 | `Shop:Url`, `Shop:ShippingPrice`, `Shop:FreeShippingFrom`, `Shop:NotificationEmail` | Webshop (dio se može promijeniti i kroz `api/shop/admin/settings` / `ShopConfig`) |
 | `PriceList:ReVivPlus:FileNamePrefix`, `AnchorDate`, `AlertEmail` | Dnevni cjenik |
-| `PriceList:Trainings:FileNamePrefix` (zadano `CJENIK_USLUGA_APEX_PERFORMANCE_VISKOVO`), `AnchorDate` (zadano `2.5.2025.`), `AlertEmail` (bez zadane vrijednosti) | Dnevni cjenik paketa treninga |
+| `PriceList:Trainings:FileNamePrefix` (zadano `CJENIK_USLUGA_APEX_PERFORMANCE_VISKOVO`), `AnchorDate` (zadano `10.9.2026.`, Pravilnik o isticanju bazne cijene NN 132/2026: usluge i roba osim hrane, pića, kozmetike i kućanskih proizvoda), `AlertEmail` (bez zadane vrijednosti) | Dnevni cjenik paketa treninga |
 | `Serilog` sekcija | Logiranje (`ReadFrom.Configuration`) |
 
 ---

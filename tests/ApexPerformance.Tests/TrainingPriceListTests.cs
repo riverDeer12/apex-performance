@@ -26,6 +26,20 @@ public class TrainingPriceListTests
     }
 
     [Fact]
+    public void Anchor_prices_differ_when_the_last_file_has_other_anchor_prices()
+    {
+        var current = PriceListCsv.Build(
+            TrainingPriceListService.Packages.Select(x => TrainingPriceListService.ToRow(x, x.Price)), "10.9.2026.");
+        var other = PriceListCsv.Build(
+            TrainingPriceListService.Packages.Select(x => TrainingPriceListService.ToRow(x with { AnchorPrice = 1m }, x.Price)),
+            "10.9.2026.");
+
+        Assert.False(TrainingPriceListService.AnchorPricesDiffer(current));
+        Assert.True(TrainingPriceListService.AnchorPricesDiffer(other));
+        Assert.True(TrainingPriceListService.AnchorPricesDiffer(""));
+    }
+
+    [Fact]
     public void Lowest_price_takes_published_prices_of_current_packages_only()
     {
         var lowest = TrainingPriceListService.LowestPrices(
