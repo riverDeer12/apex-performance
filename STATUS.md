@@ -5,16 +5,16 @@
 - **Projekt:** Apex Performance – API (backend)
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
-- **Verzija:** production = test (18. 12. 2026.)
-- **Zadnje ažurirano:** 2026-12-18
+- **Verzija:** production = test (21. 12. 2026.)
+- **Zadnje ažurirano:** 2026-12-21
 
 ## Zadnje isporučeno
+- 2026-12-21 Trener prijavljen kao klijent: uvoz vlastitih treninga iz Excela/CSV-a (Numbers izvozom) i Excel predložak; vidi i svoje planirane treninge
 - 2026-12-18 Datum bazne cijene treninga 10.9.2026. (NN 132/2026, usluge); cjenik se ponovno objavljuje i pri promjeni bazne cijene ili datuma
 - 2026-12-18 Bazne cijene i dnevni cjenik (CSV, arhiva 30 dana) za pakete treninga; isti dan dodan pa uklonjen cjenik webshopa
 - 2026-12-18 Ugašen GET na 13 adresa koje mijenjaju podatke (odobri/odbij/otkaži termin, zahtjevi, raspored, activity, potvrda e-maila); primaju samo POST
 - 2026-12-17 Klijent s individualnim treninzima bez kredita i bez nadolazećeg odobrenog termina: current-client vraća isLocked (aplikacije zaključaju sve osim profila)
 - 2026-12-16 Ponovno slanje pristupnih podataka (novi link za lozinku) klijentu ili treneru: POST api/clients/{id}/send-credentials i api/coaches/{id}/send-credentials
-- 2026-12-16 CLAUDE.md: svaka izmjena odmah ide na test pa na produkciju, bez skupljanja
 
 ## Čeka
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).

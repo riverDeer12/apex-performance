@@ -959,6 +959,13 @@ Activity i podsjetnik za završetak. Vidi `docs/TRAININGS_API.md` i `docs/TRAINI
 | PUT | `api/trainings/{id}/completion` | SA, Admin, Coach |
 | PUT | `api/trainings/{id}/times` | SA, Admin, Coach |
 | PUT | `api/trainings/{id}/heart-rate` | Client |
+| POST | `api/trainings/import` | Client – samo trener prijavljen kao klijent (vlastiti treninzi iz .xlsx/.csv) |
+| GET | `api/trainings/import/template` | Client – samo trener prijavljen kao klijent (Excel predložak) |
+
+Vidljivost (`TrainingAccess.GetVisibleTrainings`): klijent vidi svoje odrađene i započete treninge, trener
+prijavljen kao klijent (`TrainingAccess.IsCoachInOwnClientProfile`: token ima samo ulogu Client, a korisnik je
+trener u bazi) vidi sve svoje, i planirane. Uvoz: `TrainingImport.cs` (čitanje datoteke `TrainingImportFile`,
+pravila `TrainingImportPlan`) i `ImportTrainings.cs`; bez migracije, sprema u postojeće tablice treninga.
 
 ### 4.33 UserSessions
 

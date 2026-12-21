@@ -29,6 +29,11 @@ public static class TrainingAccess
             return context.Trainings.Where(x => clientIds.Contains(x.ClientId));
         }
 
+        // A coach in their own client profile plans their own trainings (imported or not), so they
+        // see all of them.
+        if (await IsCoachInOwnClientProfile(context, currentUserService, cancellationToken))
+            return context.Trainings.Where(x => x.Client.UserId == currentUserService.UserId);
+
         // Clients see trainings in progress (started by the coach) and completed
         // ones, planned trainings are for the coach.
         if (currentUserService.LoggedUserHasRole(UserRoles.Client))
@@ -37,6 +42,15 @@ public static class TrainingAccess
 
         return context.Trainings.Where(_ => false);
     }
+
+    /// <summary>
+    /// A coach who logged in with their own client profile: the token has only the client role (as for
+    /// any client), but the user is a coach.
+    /// </summary>
+    public static async Task<bool> IsCoachInOwnClientProfile(ApexPerformanceContext context,
+        ICurrentUserService currentUserService, CancellationToken cancellationToken)
+        => Features.Profile.ProfileQueries.IsCoachLoggedInAsClient(currentUserService) &&
+           await context.Coaches.AnyAsync(x => x.UserId == currentUserService.UserId, cancellationToken);
 
     public static async Task<bool> CanManageClient(ApexPerformanceContext context,
         ICurrentUserService currentUserService, Guid clientId, CancellationToken cancellationToken)

@@ -57,3 +57,54 @@ generates once per session):
   the second (`TrainingSessions.SameSession`, unit tested). A training on its own returns only itself; `404` when
   the training isn't visible.
 - The end reminder of a session (docs/LIVE_ACTIVITY_PUSH.md) groups by `sessionId` when there is one.
+
+## Import of a coach's own trainings (Excel, CSV, Numbers)
+
+For a coach logged in with their own client profile (the token has only the `Client` role and the user is a
+coach). Anyone else gets `403`.
+
+- `GET /trainings/import/template`: Excel file `Apex_predlozak_treninzi.xlsx` with sheets `Treninzi`
+  (header and example rows), `Upute` and `Vježbe` (Croatian names of all exercises, to copy).
+- `POST /trainings/import`, multipart with `file` (`.xlsx` or `.csv`, at most 5 MB and 5000 rows). Numbers
+  can't be read: the app tells the user to export from Numbers (Share → Export → Excel or CSV).
+  Answers right away:
+
+```json
+{
+  "createdTrainingsCount": 12,
+  "skippedTrainingsCount": 1,
+  "issues": [
+    { "rowNumber": 7, "training": "Snaga – noge", "exercise": "Mrtvo dizanje",
+      "reason": "Vježba ne postoji u katalogu vježbi; dodajte je ili ispravite naziv." }
+  ]
+}
+```
+
+  `400` with code `1001` and a Croatian message when the file can't be read or a required column is missing
+  (e.g. `"1001 Nedostaju stupci: Trening."`), `1000` when the file is empty.
+
+File format: the first sheet (or the CSV) has a header row; columns are found by name, in any order, Croatian or
+English, letter case, diacritics and a unit in brackets don't matter:
+
+| Column | Also | Required | Value |
+|---|---|---|---|
+| Datum | Date | yes | `21.12.2026.`, `2026-12-21`, `21/12/2026` or an Excel date |
+| Vrijeme | Time | no | `18:30` or an Excel time; without it the training is at 12:00 |
+| Trening | Training | yes | training name, at most 200 characters |
+| Vježba | Exercise | yes | exercise name as in the catalog, in any language |
+| Ponavljanja | Reps | no | text, e.g. `8` or `8-10` |
+| Težina (kg) | Weight | no | kilograms, decimal comma or point |
+| Trajanje | Duration | no | seconds (`90`), `min:s` (`1:30`) or `h:min:s` |
+| Udaljenost (km) | Distance | no | kilometres, saved as metres |
+| Napomena | Note | no | the exercise's note (first one of its rows) |
+
+Rules (`TrainingImportPlan`, unit tested):
+
+- One row is one set. Rows with the same date, time and training name are one training; consecutive rows with the
+  same exercise are its sets. A row with no reps, weight, duration or distance only adds the exercise.
+- A training dated before today (Zagreb) is saved as completed (`completedAt` = its date), a later one as
+  planned. The coach in their client profile sees both in `GET /trainings`.
+- A training whose name is already on that day (saved before or earlier in the file) is skipped.
+- A training with any bad row (date, number, unknown exercise…) is skipped whole; `issues` lists the rows.
+- CSV: separator `;`, `,` or tab (whichever the header has most of), quotes as usual, UTF-8 or Windows-1250.
+
