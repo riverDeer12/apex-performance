@@ -174,7 +174,8 @@ i `WorkoutMusclesJob.FillMissingAsync` (vidi [poglavlje 5](#5-pozadinski-poslovi
   veza na tog trenera. Zato u profilu trenera sebi planira i završava treninge kao svakom svom klijentu, a u
   profilu klijenta vidi svoje treninge i šalje treninge s drugih uređaja (`api/external-activities`) kao klijent.
   Vide ga samo on i administratori (ostali treneri vide samo svoje klijente). `api/profile` kao `Client` vraća
-  `ProfileType = Client` i samo ulogu `Client`, inače trener s vlastitim klijentskim profilom ostaje `Coach`.
+  `ProfileType = Client`, samo ulogu `Client` i `IsCoachInClientProfile = true` (aplikacije tada prikazuju
+  kalendar treninga i uvoz vlastitih treninga), inače trener s vlastitim klijentskim profilom ostaje `Coach`.
   Bez migracije: profil se prepoznaje po istom `UserId` na `Coach` i `Client`.
 - Token sadrži uloge (`role`), dozvole (`permissions`), `sub` (id korisnika) i `session_id`
   (`UserSessionSettings.SessionIdClaim`).

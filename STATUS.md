@@ -9,7 +9,7 @@
 - **Zadnje ažurirano:** 2026-12-21
 
 ## Zadnje isporučeno
-- 2026-12-21 Trener prijavljen kao klijent: uvoz vlastitih treninga iz Excela/CSV-a (Numbers izvozom) i Excel predložak; vidi i svoje planirane treninge
+- 2026-12-21 Trener prijavljen kao klijent: uvoz vlastitih treninga iz Excela/CSV-a (Numbers izvozom) i Excel predložak; vidi i svoje planirane treninge; api/profile vraća isCoachInClientProfile
 - 2026-12-18 Datum bazne cijene treninga 10.9.2026. (NN 132/2026, usluge); cjenik se ponovno objavljuje i pri promjeni bazne cijene ili datuma
 - 2026-12-18 Bazne cijene i dnevni cjenik (CSV, arhiva 30 dana) za pakete treninga; isti dan dodan pa uklonjen cjenik webshopa
 - 2026-12-18 Ugašen GET na 13 adresa koje mijenjaju podatke (odobri/odbij/otkaži termin, zahtjevi, raspored, activity, potvrda e-maila); primaju samo POST

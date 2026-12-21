@@ -18,7 +18,10 @@ public record ProfileResponse(
     string? LastName,
     string? Phone,
     bool HasProfilePicture,
-    DateTimeOffset? ProfilePictureUpdatedAt
+    DateTimeOffset? ProfilePictureUpdatedAt,
+    // A coach logged in with their own client profile: the apps show the trainings calendar
+    // and the import of own trainings (api/trainings/import).
+    bool IsCoachInClientProfile = false
 );
 
 /// <summary>
@@ -111,6 +114,6 @@ public static class ProfileQueries
         List<string> roles = asClient && user.Coach is not null ? [UserRoles.Client] : user.Roles;
 
         return new ProfileResponse(user.Id, user.UserName, user.Email, roles, type, firstName, lastName,
-            phone, pictureUpdatedAt is not null, pictureUpdatedAt);
+            phone, pictureUpdatedAt is not null, pictureUpdatedAt, asClient && user.Coach is not null);
     }
 }
