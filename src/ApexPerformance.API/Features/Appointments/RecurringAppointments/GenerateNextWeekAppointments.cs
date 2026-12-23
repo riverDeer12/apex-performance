@@ -85,15 +85,19 @@ public class GenerateNextWeekAppointmentsEndpoint : EndpointWithoutRequest<int>
 
         var removeCreditClients = new List<Client>();
 
+        // Credits left while next week is planned: a client in two recurring appointments with one
+        // credit gets only the first of them.
+        var creditsLeft = recurringClients.ToDictionary(x => x.Id, x => x.Credits);
+
         foreach (var recurring in coachRecurringAppointments)
         {
-            var newAppointment = await CreateAppointment(recurring, approvedStatus, cancellationToken);
+            var newAppointment = await CreateAppointment(recurring, approvedStatus, creditsLeft, cancellationToken);
 
             if (newAppointment is null) continue;
 
             nextWeekAppointments.Add(newAppointment);
 
-            removeCreditClients.AddRange(recurring.Clients.Select(x => x.Client).ToList());
+            removeCreditClients.AddRange(newAppointment.Clients.Select(x => x.Client));
         }
 
         if (nextWeekAppointments.Count is 0)
@@ -114,7 +118,8 @@ public class GenerateNextWeekAppointmentsEndpoint : EndpointWithoutRequest<int>
         foreach (var appointment in nextWeekAppointments)
             AppointmentReminderJob.Schedule(appointment.Id, BusinessStatuses.Approved, appointment.StartTime, Logger);
 
-        var emailClients = recurringClients.DistinctBy(x => x.Id).ToList();
+        // Only the clients who got an appointment: one skipped for lack of credits got the no-credits email.
+        var emailClients = removeCreditClients.DistinctBy(x => x.Id).ToList();
 
         var nextWeekAppointmentsIds = nextWeekAppointments.Select(x => x.Id).ToList();
         
@@ -216,8 +221,13 @@ public class GenerateNextWeekAppointmentsEndpoint : EndpointWithoutRequest<int>
         return string.Join("<br/>", emailBody);
     }
 
+    /// <summary>
+    /// Next week's appointment of a recurring appointment, with only the clients who still have a credit
+    /// (each takes one from <paramref name="creditsLeft"/>); null when none has one or the slot is taken.
+    /// A client without credits used to drop the whole appointment for everyone in it.
+    /// </summary>
     private async Task<Appointment?> CreateAppointment(RecurringAppointment recurring, AppointmentStatus status,
-        CancellationToken cancellationToken)
+        Dictionary<Guid, int> creditsLeft, CancellationToken cancellationToken)
     {
         var appointmentDate = DateExtensions.GetNextWeekday(recurring.TimeSlot.Day);
 
@@ -225,9 +235,13 @@ public class GenerateNextWeekAppointmentsEndpoint : EndpointWithoutRequest<int>
 
         var endTime = DateExtensions.CombineDateAndTime(appointmentDate, recurring.TimeSlot.EndTime);
 
-        var appointmentClients = recurring.Clients.Select(x => x.Client).ToList();
+        var (withCredits, withoutCredits) =
+            RecurringCredits.Split(recurring.Clients.Select(x => x.Client).ToList(), creditsLeft);
 
-        if (!_appointmentService.CheckClientsCredits(appointmentClients, cancellationToken))
+        // They get the usual no-credits email and push.
+        _appointmentService.CheckClientsCredits(withoutCredits, cancellationToken);
+
+        if (withCredits.Count is 0)
             return null;
 
         if (!await _appointmentService.CheckFreeSlot(startTime, recurring.TimeSlot, cancellationToken))
@@ -242,7 +256,10 @@ public class GenerateNextWeekAppointmentsEndpoint : EndpointWithoutRequest<int>
             EndTime = endTime
         };
 
-        var clients = recurring.Clients.Select(x => x.Client).ToList();
+        foreach (var client in withCredits)
+            creditsLeft[client.Id]--;
+
+        var clients = withCredits;
 
         var coaches = new List<Coach> { recurring.Coach };
 

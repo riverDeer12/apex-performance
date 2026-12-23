@@ -52,6 +52,13 @@ generates once per session):
   `sessionId` keeps the training's session (older apps), `"00000000-0000-0000-0000-000000000000"` takes the
   training out of its session.
 - Training responses have `sessionId` (null for a training on its own).
+- Only the client's own coach (a `CoachClient` of the logged in user, whatever its other roles) saves a training
+  with a new `sessionId` (`POST`, or `PUT` that puts it into a session) and changes `PUT /trainings/{id}/times`.
+  Anyone else, administrators and the superadmin included, gets `400` with code `1101`. Administrators correct a
+  training on the web with `PUT /trainings/{id}/completion`. Since 23.12.2026, after a session of two clients was
+  saved from the superadmin account on 21.12.2026.
+- `POST /trainings` sends the client a push only with `"notifyClient": true` (since 23.12.2026; before, unless
+  false). The apps and the web always send the field.
 - `GET /trainings/{id}/session`: the trainings of its session that the user may see, the training itself
   included, oldest first. Trainings saved before `sessionId` are grouped by the same creator and the same start to
   the second (`TrainingSessions.SameSession`, unit tested). A training on its own returns only itself; `404` when

@@ -421,8 +421,12 @@ pozive zaključanog klijenta (zaključavanje je u klijentskim aplikacijama, kao 
 Tijek: klijent traži termin (status `Pending`) ili se pridružuje / traži otkazivanje
 (`AppointmentRequest`); trener ili administrator odobrava/odbija; `DeclineExpiredRequestsJob`
 automatski odbija zahtjeve na koje nitko nije odgovorio prije početka termina. Ponavljajući termini
-generiraju termine sljedećeg tjedna (`POST api/recurring-appointments/generate-next-week`), a klijenti
-dobivaju e-mail s tjednim rasporedom.
+generiraju termine sljedećeg tjedna (`POST api/recurring-appointments/generate-next-week`, 201 kad je
+napravljen barem jedan termin, 204 kad nijedan), a klijenti dobivaju e-mail s tjednim rasporedom. Klijent bez
+kredita preskače se sam, ostali klijenti tog ponavljajućeg termina dobivaju termin (`RecurringCredits.Split`; do
+23. 12. 2026. preskakao se cijeli termin). Krediti se broje kroz cijeli tjedan: klijent s jednim kreditom u dva
+ponavljajuća termina dobiva samo prvi. Raspored e-mailom i pushom dobivaju samo klijenti koji su dobili termin,
+preskočeni dobivaju uobičajeni e-mail i push o kreditima.
 
 ### 3.5 Treninzi, vježbe, predlošci, rekordi
 
@@ -975,10 +979,10 @@ Activity i podsjetnik za završetak. Vidi `docs/TRAININGS_API.md` i `docs/TRAINI
 |---|---|---|
 | GET | `api/trainings` | prijavljen |
 | GET | `api/trainings/{id}/session` | prijavljen |
-| POST | `api/trainings` | SA, Admin, Coach |
-| PUT / DELETE | `api/trainings/{id}` | SA, Admin, Coach |
+| POST | `api/trainings` | SA, Admin, Coach – s `sessionId` samo trener tog klijenta (`1101`); push klijentu samo uz `notifyClient: true` |
+| PUT / DELETE | `api/trainings/{id}` | SA, Admin, Coach – dodavanje u sesiju (novi `sessionId`) samo trener tog klijenta |
 | PUT | `api/trainings/{id}/completion` | SA, Admin, Coach |
-| PUT | `api/trainings/{id}/times` | SA, Admin, Coach |
+| PUT | `api/trainings/{id}/times` | SA, Admin, Coach – samo trener tog klijenta (`TrainingAccess.IsCoachOfClient`), inače 400 s kodom `1101` |
 | PUT | `api/trainings/{id}/heart-rate` | Client |
 | POST | `api/trainings/import` | Client – samo trener prijavljen kao klijent (vlastiti treninzi iz .xlsx/.csv) |
 | GET | `api/trainings/import/template` | Client – samo trener prijavljen kao klijent (Excel predložak) |

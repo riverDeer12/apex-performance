@@ -71,6 +71,17 @@ public static class TrainingAccess
         return clientIds.Contains(clientId);
     }
 
+    /// <summary>
+    /// The logged in user is a coach of the client, whatever other roles they have. Only they start,
+    /// end and save session trainings: on 21.12.2026 a session of two clients was saved from the
+    /// superadmin account, one started and the other completed. Administrators correct trainings on
+    /// the web (completion), without times.
+    /// </summary>
+    public static async Task<bool> IsCoachOfClient(ApexPerformanceContext context,
+        ICurrentUserService currentUserService, Guid clientId, CancellationToken cancellationToken)
+        => await context.CoachClients.AnyAsync(
+            x => x.ClientId == clientId && x.Coach.UserId == currentUserService.UserId, cancellationToken);
+
     private static async Task<List<Guid>> GetCoachClientIds(ApexPerformanceContext context,
         ICurrentUserService currentUserService, CancellationToken cancellationToken)
         => await context.CoachClients

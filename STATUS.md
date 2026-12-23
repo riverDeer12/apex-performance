@@ -9,12 +9,12 @@
 - **Zadnje ažurirano:** 2026-12-23
 
 ## Zadnje isporučeno
+- 2026-12-23 Treninge iz aplikacija pokreće i završava i sesiju sprema samo trener tog klijenta (ne admin ni superadmin); push za novi trening samo kad je izričito tražen; Generiraj raspored preskače samo klijenta bez kredita, ne cijeli termin
 - 2026-12-23 Lažni treninzi od 21. 12. obrisani na webu (vlasnik)
 - 2026-12-23 Demo računi (korisničko ime sadrži „demo”) odvojeni od stvarnih: treneri i administratori ne vide ni ne biraju demo klijente, demo trener vidi samo demo klijente; samo SuperAdmin vidi sve
 - 2026-12-23 Obrisani korisnici, treneri i klijenti više se ne mogu prijaviti, a njihove prijave se gase; superadmin ne može obrisati sam sebe
 - 2026-12-23 Promjena lozinke odjavljuje sve ostale prijave tog korisnika (aplikacije, web i webshop)
 - 2026-12-23 Večernji e-mail (22:30) i GET api/training-alerts: sumnjivi treninzi dana (dva treninga isti dan, završen u sesiji bez vremena, nije spremio trener, kasno dodan u sesiju)
-- 2026-12-21 Trener prijavljen kao klijent: uvoz vlastitih treninga iz Excela/CSV-a (Numbers izvozom) i Excel predložak; vidi i svoje planirane treninge; api/profile vraća isCoachInClientProfile
 
 ## Čeka
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).

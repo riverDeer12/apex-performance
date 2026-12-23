@@ -66,6 +66,11 @@ public class UpdateTrainingEndpoint : Endpoint<UpdateTrainingRequest, TrainingRe
         if (!await TrainingValidation.WorkoutsExist(_context, request.Exercises, cancellationToken))
             ThrowError(ErrorCodes.NotValid);
 
+        // A training joins a session only by the client's coach (TrainingAccess.IsCoachOfClient).
+        if (request.SessionId is { } joined && joined != Guid.Empty && joined != training.SessionId &&
+            !await TrainingAccess.IsCoachOfClient(_context, _currentUserService, client.Id, cancellationToken))
+            ThrowError(ErrorCodes.UnauthorizedAction);
+
         // Records of both clients change when training is moved to another client.
         var previousClientId = training.ClientId;
         var wasRunning = LiveActivityPushJob.IsRunning(training);

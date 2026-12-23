@@ -61,6 +61,10 @@ public class ChangeTrainingTimesEndpoint : Endpoint<ChangeTrainingTimesRequest, 
         if (training is null)
             ThrowError(ErrorCodes.NotFound);
 
+        // Only the client's coach marks when a training really started and ended (TrainingAccess.IsCoachOfClient).
+        if (!await TrainingAccess.IsCoachOfClient(_context, _currentUserService, training.ClientId, cancellationToken))
+            ThrowError(ErrorCodes.UnauthorizedAction);
+
         var applies = !request.OnlyIfRunning ||
                       LiveActivityPushJob.IsRunning(training) && request.StartedAt is not null &&
                       Math.Abs((training.StartedAt!.Value - request.StartedAt.Value).TotalSeconds) < 1;
