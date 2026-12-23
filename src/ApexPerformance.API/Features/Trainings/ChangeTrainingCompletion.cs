@@ -54,6 +54,7 @@ public class ChangeTrainingCompletionEndpoint
             var wasRunning = LiveActivityPushJob.IsRunning(training);
             training.IsCompleted = request.IsCompleted;
             training.CompletedAt = request.IsCompleted ? DateTimeOffset.UtcNow : null;
+            training.CompletedBy = request.IsCompleted ? _currentUserService.UserId : null;
 
             var result = await _context.SaveChangesAsync(cancellationToken);
 

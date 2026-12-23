@@ -1,3 +1,4 @@
+using ApexPerformance.API.Constants;
 using ApexPerformance.API.Features.Profile;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Services.Interfaces;
@@ -41,7 +42,12 @@ public class GetTrainingsEndpoint : EndpointWithoutRequest<List<TrainingResponse
         var pictures = await UserPictures.LoadAsync(_context, trainings.Select(x => x.Client.UserId),
             cancellationToken);
 
-        await SendAsync(trainings.Select(x => TrainingMapper.ToResponse(x, pictures)).ToList(),
+        // Clients see coaches' names only (TrainingPeople).
+        var people = await TrainingPeople.LoadAsync(_context, trainings,
+            !TrainingAccess.IsAdministrator(_currentUserService) && !_currentUserService.LoggedUserHasRole(UserRoles.Coach),
+            cancellationToken);
+
+        await SendAsync(trainings.Select(x => TrainingMapper.ToResponse(x, pictures, people)).ToList(),
             cancellation: cancellationToken);
     }
 }

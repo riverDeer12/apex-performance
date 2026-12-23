@@ -91,6 +91,7 @@ public class UpdateTrainingEndpoint : Endpoint<UpdateTrainingRequest, TrainingRe
         {
             training.IsCompleted = isCompleted;
             training.CompletedAt = isCompleted ? training.EndedAt ?? DateTimeOffset.UtcNow : null;
+            training.CompletedBy = isCompleted ? _currentUserService.UserId : null;
         }
 
         // Exercises are replaced, their order comes from the request.

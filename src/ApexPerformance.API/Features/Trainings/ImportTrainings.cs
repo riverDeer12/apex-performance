@@ -86,6 +86,10 @@ public class ImportTrainingsEndpoint : Endpoint<ImportTrainingsRequest, Training
 
         if (plan.Trainings.Count > 0)
         {
+            // Past trainings come in completed, by the coach who imports them.
+            foreach (var training in plan.Trainings.Where(x => x.IsCompleted))
+                training.CompletedBy = _currentUserService.UserId;
+
             _context.Trainings.AddRange(plan.Trainings);
             await _context.SaveChangesAsync(cancellationToken);
             await _personalRecordService.RecalculateForClientsAsync([client.Id], cancellationToken);

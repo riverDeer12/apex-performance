@@ -22,6 +22,12 @@ public class Training : BaseEntity
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? EndedAt { get; set; }
 
+    // Who (user id) started, ended and completed the training, shown as its signature with CreatedBy.
+    // Null while not done, and for trainings from before 23.12.2026.
+    public Guid? StartedBy { get; set; }
+    public Guid? EndedBy { get; set; }
+    public Guid? CompletedBy { get; set; }
+
     // Client's heart rate between start and end, in beats per minute,
     // read from Apple Health (iPhone) or Health Connect (Android) on the client's phone.
     public int? HeartRateMin { get; set; }

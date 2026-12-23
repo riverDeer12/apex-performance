@@ -74,6 +74,11 @@ public class ChangeTrainingTimesEndpoint : Endpoint<ChangeTrainingTimesRequest, 
             var wasRunning = LiveActivityPushJob.IsRunning(training);
             var previousStartedAt = training.StartedAt;
 
+            if (training.StartedAt != request.StartedAt)
+                training.StartedBy = request.StartedAt is null ? null : _currentUserService.UserId;
+            if (training.EndedAt != request.EndedAt)
+                training.EndedBy = request.EndedAt is null ? null : _currentUserService.UserId;
+
             training.StartedAt = request.StartedAt;
             training.EndedAt = request.EndedAt;
             training.HeartRateMin = null;
@@ -86,6 +91,7 @@ public class ChangeTrainingTimesEndpoint : Endpoint<ChangeTrainingTimesRequest, 
             {
                 training.IsCompleted = true;
                 training.CompletedAt = training.EndedAt;
+                training.CompletedBy = _currentUserService.UserId;
             }
 
             var result = await _context.SaveChangesAsync(cancellationToken);

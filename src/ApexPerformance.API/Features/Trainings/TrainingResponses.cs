@@ -48,7 +48,9 @@ public record TrainingResponse(
     // Client's heart rate in between, beats per minute (null until the client's phone sends it).
     TrainingHeartRateResponse? HeartRate = null,
     // Shared by the trainings of clients training at the same time (null on its own).
-    Guid? SessionId = null
+    Guid? SessionId = null,
+    // Who created, started, ended and completed it (since 23.12.2026; null in answers that don't load it).
+    TrainingSignatureResponse? Signature = null
 );
 
 // Source: where the client's phone read it (HeartRateSources), shown to the coach.
@@ -77,7 +79,10 @@ public static class TrainingMapper
 {
     public static TrainingResponse ToResponse(Training training) => ToResponse(training, UserPictures.None);
 
-    public static TrainingResponse ToResponse(Training training, UserPictures pictures) => new(
+    public static TrainingResponse ToResponse(Training training, UserPictures pictures)
+        => ToResponse(training, pictures, null);
+
+    public static TrainingResponse ToResponse(Training training, UserPictures pictures, TrainingPeople? people) => new(
         training.Id,
         training.Name,
         training.Date,
@@ -101,7 +106,8 @@ public static class TrainingMapper
         training.StartedAt,
         training.EndedAt,
         HeartRateOf(training),
-        training.SessionId);
+        training.SessionId,
+        people?.SignatureOf(training));
 
     public static TrainingHeartRateResponse? HeartRateOf(Training training)
         => training is { HeartRateMin: { } min, HeartRateMax: { } max, HeartRateAverage: { } average }

@@ -57,6 +57,11 @@ generates once per session):
   Anyone else, administrators and the superadmin included, gets `400` with code `1101`. Administrators correct a
   training on the web with `PUT /trainings/{id}/completion`. Since 23.12.2026, after a session of two clients was
   saved from the superadmin account on 21.12.2026.
+- Trainings in `GET /trainings` and `GET /trainings/{id}/session` have `signature`: who created, started, ended and
+  completed them, each `{ "name": "Ivan Horvat" | null, "role": "Coach" | "Administrator" | "Client" | "Staff" }` or
+  null (not done yet, or done before 23.12.2026, when the signature was added). Clients see names of coaches and
+  clients only; for administrators and other staff (`Staff`, e.g. the superadmin) `name` is null and the apps show
+  "Studio". Other training answers (create, update, times) have `signature: null`.
 - `POST /trainings` sends the client a push only with `"notifyClient": true` (since 23.12.2026; before, unless
   false). The apps and the web always send the field.
 - `GET /trainings/{id}/session`: the trainings of its session that the user may see, the training itself

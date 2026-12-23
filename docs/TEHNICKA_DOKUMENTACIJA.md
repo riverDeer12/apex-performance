@@ -510,7 +510,9 @@ neuspjelo otvaranje Stripe sesije otkazuju narudžbu i time oslobađaju komade.
 ### 3.11 Migracije
 
 - EF Core migracije su u `Database/Migrations` (prva `20250627082856_Init00`, zadnja u vrijeme
-  pisanja `20261218214144_Training price list instead of shop price list` (uklanja stupce i tablicu cjenika shopa iz `Added shop price list` i dodaje `TrainingPriceListFiles`); snapshot `ApexPerformanceContextModelSnapshot`).
+  pisanja `20261223215746_Training signature` (na `Trainings` dodaje prazne stupce `StartedBy`, `EndedBy` i
+  `CompletedBy`, id korisnika koji je trening pokrenuo, završio i označio odrađenim; postojeći treninzi ostaju bez njih);
+  snapshot `ApexPerformanceContextModelSnapshot`).
   Jedna stara migracija (`20250828165828_RemovedCoachManyToMany00`) je isključena iz kompilacije u
   csproju.
 - `ApexPerformanceContextFactory` (design-time) čita `DefaultConnection` iz lokalnog

@@ -69,6 +69,7 @@ public class CreateTrainingEndpoint : Endpoint<CreateTrainingRequest, TrainingRe
             Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
             IsCompleted = request.IsCompleted,
             CompletedAt = request.IsCompleted ? DateTimeOffset.UtcNow : null,
+            CompletedBy = request.IsCompleted ? _currentUserService.UserId : null,
             Client = client,
             SessionId = request.SessionId is { } sessionId && sessionId != Guid.Empty ? sessionId : null,
             Exercises = TrainingMapper.ToExercises(request.Exercises)
