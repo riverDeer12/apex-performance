@@ -962,11 +962,20 @@ Activity i podsjetnik za završetak. Vidi `docs/TRAININGS_API.md` i `docs/TRAINI
 | PUT | `api/trainings/{id}/heart-rate` | Client |
 | POST | `api/trainings/import` | Client – samo trener prijavljen kao klijent (vlastiti treninzi iz .xlsx/.csv) |
 | GET | `api/trainings/import/template` | Client – samo trener prijavljen kao klijent (Excel predložak) |
+| GET | `api/training-alerts?day=YYYY-MM-DD` | SA, Admin – sumnjivi treninzi dana (hrvatsko vrijeme, bez `day` danas) |
 
 Vidljivost (`TrainingAccess.GetVisibleTrainings`): klijent vidi svoje odrađene i započete treninge, trener
 prijavljen kao klijent (`TrainingAccess.IsCoachInOwnClientProfile`: token ima samo ulogu Client, a korisnik je
 trener u bazi) vidi sve svoje, i planirane. Uvoz: `TrainingImport.cs` (čitanje datoteke `TrainingImportFile`,
 pravila `TrainingImportPlan`) i `ImportTrainings.cs`; bez migracije, sprema u postojeće tablice treninga.
+
+Sumnjivi treninzi (`Utilities/TrainingAlerts.cs`, unit testovi `TrainingAlertsTests`; upit `TrainingAlertsQuery` u
+`GetTrainingAlerts.cs`): treninzi dana (dan početka, inače `Date`) ili stvoreni tog dana koji su možda spremljeni
+greškom. Razlozi: `two-trainings-one-day` (klijent ima više treninga isti dan), `completed-in-session-without-times`
+(u sesiji, završen bez početka i kraja), `not-saved-by-coach` (nije ga spremio klijentov trener ni sam klijent, npr.
+superadmin), `added-late-to-session` (dodan u sesiju više od 10 min nakon početka, s početkom sesije ±1 s, dok su
+drugi treninzi sesije spremljeni ranije). Samo se javljaju, ništa se ne mijenja ni ne blokira. Uvedeno nakon
+21. 12. 2026. (sesija dvaju klijenata spremljena s računa superadmin, jedan pokrenut, drugi označen završenim).
 
 ### 4.33 UserSessions
 
@@ -1019,6 +1028,7 @@ navedeno.
 | `DeclineExpiredRequestsJob` (`decline-expired-requests-21h`) | `0 21 * * *` | HR | Isto, zadnje pokretanje u danu |
 | `MonthlyReviewReminderJob` (`monthly-review-reminder`) | `0 9 25,28 * *` | HR | Push trenerima za klijente bez mjesečnog osvrta za tekući mjesec (`monthly_review_reminder`) |
 | `ErrorAlertJob` (`error-alerts`) | `*/10 * * * *` | UTC | E-mail s novim greškama iz `Logs` (i neuspjelih noćnih backupa, izvor `ApexBackup`); najviše jedan e-mail po pokretanju, do 20 stavki; ignorira prekinute zahtjeve. Uključen izvan `Development`/`Test` osim ako `ErrorAlerts:Enabled` kaže drukčije |
+| `TrainingAlertJob` (`training-alerts`) | `30 22 * * *` | HR | E-mail sa sumnjivim treninzima tog dana (`TrainingAlerts`, isti popis kao `GET api/training-alerts`); ništa ako ih nema. Uključen izvan `Development`/`Test` osim ako `TrainingAlerts:Enabled` kaže drukčije |
 | `ShopOrderSyncJob` (`shop-order-sync`) | `*/5 * * * *` | UTC | Potvrđuje plaćene shop narudžbe čiji kupac se nije vratio u shop i otkazuje istekle checkoute |
 | `PriceListJob` (`reviv-plus-price-list`) | `30 7 * * *` | HR | Objavljuje dnevni ReViv Plus cjenik |
 | `PriceListJob` (`reviv-plus-price-list-check`) | `45 7 * * *` | HR | Ako cjenik još nije objavljen, šalje alert e-mail (`PriceList:ReVivPlus:AlertEmail`) |
@@ -1168,6 +1178,7 @@ Samo nazivi – vrijednosti su na serveru.
 | `Inquiries:Email` | Primatelj upita s landing stranice |
 | `ChatReports:Email` | Primatelj prijava chata |
 | `ErrorAlerts:Enabled`, `ErrorAlerts:Email` | Uključenje i primatelj alert e-mailova o greškama |
+| `TrainingAlerts:Enabled`, `TrainingAlerts:Email` | Uključenje i primatelj večernjeg e-maila o sumnjivim treninzima (zadano `info@rdd.software`) |
 | `Rules:Published` | Traže li se pravila suradnje na produkciji |
 | `GoogleCloudConfiguration:TranslateServiceUrl` | Google Translate servis |
 | `Stripe:ApexPerformance:SecretKey`, `WebhookSecret`, `SuccessUrl`, `CancelUrl` | Stripe Apex Performance |

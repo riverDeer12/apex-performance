@@ -58,6 +58,23 @@ generates once per session):
   the training isn't visible.
 - The end reminder of a session (docs/LIVE_ACTIVITY_PUSH.md) groups by `sessionId` when there is one.
 
+## Suspicious trainings (administrators)
+
+`GET /training-alerts?day=YYYY-MM-DD` (SuperAdmin, Administrator; `day` in Croatian time, today when left out) lists
+the trainings of that day that may have been saved by mistake. The same list is emailed every evening at 22:30.
+Nothing is changed; a person decides and deletes a wrong training with `DELETE /trainings/{id}`.
+
+```json
+{ "day": "2026-12-21", "trainings": [ { "id": "…", "clientId": "…", "client": "Ana Horvat",
+  "name": "Lower Body", "sessionId": "…", "date": "…", "startedAt": null, "endedAt": null, "isCompleted": true,
+  "createdAt": "…", "createdBy": "superadmin",
+  "reasons": ["completed-in-session-without-times", "not-saved-by-coach"],
+  "reasonTexts": ["u sesiji, a označen završenim bez početka i kraja", "nije ga spremio klijentov trener"] } ] }
+```
+
+Reasons: `two-trainings-one-day`, `completed-in-session-without-times`, `not-saved-by-coach` (neither a coach of the
+client nor the client), `added-late-to-session` (saved more than 10 minutes after the session started, with its start).
+
 ## Import of a coach's own trainings (Excel, CSV, Numbers)
 
 For a coach logged in with their own client profile (the token has only the `Client` role and the user is a

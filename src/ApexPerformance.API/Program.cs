@@ -85,6 +85,7 @@ builder.Services.AddScoped<IEmailJob, EmailJob>();
 builder.Services.AddScoped<DeclineExpiredRequestsJob>();
 builder.Services.AddScoped<MonthlyReviewReminderJob>();
 builder.Services.AddScoped<ErrorAlertJob>();
+builder.Services.AddScoped<TrainingAlertJob>();
 builder.Services.AddScoped<ShopOrderSyncJob>();
 builder.Services.AddScoped<TrainingNotificationJob>();
 builder.Services.AddScoped<PackageReminderJob>();
@@ -207,6 +208,7 @@ app.UseHangfireDashboard("/jobs", new DashboardOptions
 DeclineExpiredRequestsJob.Schedule();
 MonthlyReviewReminderJob.ScheduleJob();
 ErrorAlertJob.ScheduleJob(app.Environment, app.Configuration);
+TrainingAlertJob.ScheduleJob(app.Environment, app.Configuration);
 ShopOrderSyncJob.ScheduleJob();
 PriceListJob.Schedule();
 TrainingPriceListJob.Schedule();

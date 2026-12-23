@@ -5,18 +5,20 @@
 - **Projekt:** Apex Performance – API (backend)
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
-- **Verzija:** production = test (21. 12. 2026.)
-- **Zadnje ažurirano:** 2026-12-21
+- **Verzija:** production = test (23. 12. 2026.)
+- **Zadnje ažurirano:** 2026-12-23
 
 ## Zadnje isporučeno
+- 2026-12-23 Večernji e-mail (22:30) i GET api/training-alerts: sumnjivi treninzi dana (dva treninga isti dan, završen u sesiji bez vremena, nije spremio trener, kasno dodan u sesiju)
 - 2026-12-21 Trener prijavljen kao klijent: uvoz vlastitih treninga iz Excela/CSV-a (Numbers izvozom) i Excel predložak; vidi i svoje planirane treninge; api/profile vraća isCoachInClientProfile
 - 2026-12-18 Datum bazne cijene treninga 10.9.2026. (NN 132/2026, usluge); cjenik se ponovno objavljuje i pri promjeni bazne cijene ili datuma
 - 2026-12-18 Bazne cijene i dnevni cjenik (CSV, arhiva 30 dana) za pakete treninga; isti dan dodan pa uklonjen cjenik webshopa
 - 2026-12-18 Ugašen GET na 13 adresa koje mijenjaju podatke (odobri/odbij/otkaži termin, zahtjevi, raspored, activity, potvrda e-maila); primaju samo POST
 - 2026-12-17 Klijent s individualnim treninzima bez kredita i bez nadolazećeg odobrenog termina: current-client vraća isLocked (aplikacije zaključaju sve osim profila)
-- 2026-12-16 Ponovno slanje pristupnih podataka (novi link za lozinku) klijentu ili treneru: POST api/clients/{id}/send-credentials i api/coaches/{id}/send-credentials
 
 ## Čeka
+- Lažni treninzi 21. 12. (dva klijenta, sesija spremljena s računa superadmin): obrisati na webu; planirani trening iz 15:54 tek uz potvrdu trenera (na vlasniku).
+- Superadmin se ne koristi u aplikacijama na telefonu: promijeniti lozinku, trenerima osobni računi (na vlasniku).
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).
 - Brisanje starih backupa: blok je u apex-backup.ps1 i dry-run je prošao (38 mapa za brisanje); uključiti s $DriveDryRun = $false (na vlasniku).
 - Prijava trenera kao klijenta: API i web na produkciji; Android 1.52 na testiranju, iOS 1.24 u TestFlightu (slanje na pregled na vlasniku).
