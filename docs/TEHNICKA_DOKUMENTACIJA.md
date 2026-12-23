@@ -385,6 +385,15 @@ API poslužuje build Angular aplikacije iz `wwwroot`:
 vježbe klijent vidi (`WorkoutPlanAccess`: individualni treninzi – samo mobilnost i istezanje; online
 coaching – sve; membership – nijedna) i traže li se pravila suradnje (`Rules`).
 
+**Demo računi (recenzenti App Storea i Google Playa)**: demo račun je korisnik čije korisničko ime
+sadrži „demo” (bez obzira na velika i mala slova, `DemoAccounts`, `Features/Clients/DemoAccounts.cs`).
+Odvojeni su od stvarnog rada studija: trener i administrator ne vide demo klijente u popisima
+(`GET api/clients`, `api/clients/coach/{id}`, `POST api/clients/coaches`) i ne mogu im spremati treninge,
+mjerenja, termine ni ostalo što ide kroz `TrainingAccess.CanManageClient`; demo trener vidi i bira samo
+demo klijente. Samo SuperAdmin vidi oboje (upravljanje računima). Demo klijent ide samo s demo trenerom:
+`POST api/appointments`, `POST/PUT api/recurring-appointments` i `POST api/coaches/{id}/assign-clients`
+odbijaju miješanje (`NotValid`). Postojeće dodjele i termini se ne mijenjaju, samo se skrivaju.
+
 **Krediti (paket treninga)**: `Client.Credits` je broj preostalih treninga. Postavlja ga
 administrator/trener kroz `PUT api/clients/{id}`; odobravanje termina skida 1 kredit po klijentu
 (`ClientService.RemoveClientsCredits`). Pri 1 preostalom kreditu šalje se e-mail
@@ -666,10 +675,10 @@ Cilj i plan klijenta; klijent dobiva push (`client_goal`) pri promjeni.
 
 | Metoda | Ruta | Pristup |
 |---|---|---|
-| GET | `api/clients` | SA, Admin, Coach |
+| GET | `api/clients` | SA, Admin, Coach (demo klijente vidi samo demo trener i SA, vidi 3.3) |
 | GET | `api/clients/current-client` | prijavljen (podaci prijavljenog klijenta, paket, `isLocked`) |
 | GET | `api/clients/credits` | SA, Admin |
-| GET | `api/clients/coach/{id}` | SA, Admin, Coach |
+| GET | `api/clients/coach/{id}` | SA, Admin, Coach (bez demo klijenata osim za demo trenera i SA) |
 | POST | `api/clients/coaches` | perm: `CanGetClients` |
 | POST | `api/clients` | SA, Admin, Coach + perm: `CanCreateClient` |
 | PUT | `api/clients/{id}` | SA, Admin, Coach + perm: `CanUpdateClient` (uključuje kredite); trener samo za svoje klijente |

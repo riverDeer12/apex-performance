@@ -93,8 +93,11 @@ public class GetClientsEndpoint : EndpointWithoutRequest<List<ClientDataDto>>
 
     private async Task<List<Client>> GetAllClients(CancellationToken cancellationToken)
     {
-        return await _context.Clients
+        var clients = await _context.Clients
             .WithActiveUserAccount()
+            .VisibleTo(_context, _currentUserService, cancellationToken);
+
+        return await clients
             .Include(x => x.Coaches)
             .ThenInclude(x => x.Coach)
             .Include(x => x.BodyMeasurements)
@@ -116,8 +119,11 @@ public class GetClientsEndpoint : EndpointWithoutRequest<List<ClientDataDto>>
             .Select(x => x.ClientId)
             .ToListAsync(cancellationToken: cancellationToken);
 
-        return await _context.Clients
+        var clients = await _context.Clients
             .WithActiveUserAccount()
+            .VisibleTo(_context, _currentUserService, cancellationToken);
+
+        return await clients
             .Where(x => coachClientsIds.Contains(x.Id))
             .Include(x => x.Coaches)
             .ThenInclude(x => x.Coach)

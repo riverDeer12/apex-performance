@@ -1,6 +1,7 @@
 using ApexPerformance.API.Features.Profile;
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.DataTransferObjects;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
@@ -12,10 +13,12 @@ public record GetCoachesClientsRequest(List<Guid> Coaches);
 public class GetCoachesClientsEndpoint : Endpoint<GetCoachesClientsRequest, List<PersonDataDto>>
 {
     private readonly ApexPerformanceContext _context;
+    private readonly ICurrentUserService _currentUserService;
 
-    public GetCoachesClientsEndpoint(ApexPerformanceContext context)
+    public GetCoachesClientsEndpoint(ApexPerformanceContext context, ICurrentUserService currentUserService)
     {
         _context = context;
+        _currentUserService = currentUserService;
     }
 
     public override void Configure()
@@ -38,10 +41,13 @@ public class GetCoachesClientsEndpoint : Endpoint<GetCoachesClientsRequest, List
             return;
         }
 
-        var relatedClients = await _context.CoachClients
+        var visibleClients = await _context.CoachClients
             .Where(x => coaches.Contains(x.CoachId))
             .Select(x => x.Client)
             .WithActiveUserAccount()
+            .VisibleTo(_context, _currentUserService, cancellationToken);
+
+        var relatedClients = await visibleClients
             .ToListAsync(cancellationToken: cancellationToken);
 
         if (relatedClients.Count == 0)

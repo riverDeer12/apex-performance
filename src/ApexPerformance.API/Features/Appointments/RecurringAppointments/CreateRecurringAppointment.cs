@@ -1,6 +1,7 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
+using ApexPerformance.API.Features.Clients;
 using ApexPerformance.API.Services;
 using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
@@ -36,6 +37,10 @@ public class
     public override async Task HandleAsync(CreateRecurringAppointmentRequest request,
         CancellationToken cancellationToken)
     {
+        // A demo client goes only with a demo coach (DemoAccounts).
+        if (!await DemoAccounts.SameSide(_context, [request.Coach], request.Clients, cancellationToken))
+            ThrowError(ErrorCodes.NotValid);
+
         var coach =
             await _context.Coaches.SingleAsync(x => x.Id == request.Coach,
                 cancellationToken: cancellationToken);

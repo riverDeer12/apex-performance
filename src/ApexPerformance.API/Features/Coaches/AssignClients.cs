@@ -1,6 +1,7 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
+using ApexPerformance.API.Features.Clients;
 using FastEndpoints;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +44,10 @@ public class AssignClientsEndpoint : Endpoint<AssignClientsRequest, List<AssignC
 
         if (coach is null)
             ThrowError(ErrorCodes.NotFound);
+
+        // A demo client goes only with a demo coach (DemoAccounts).
+        if (!await DemoAccounts.SameSide(_context, [coachId], request.Clients, cancellationToken))
+            ThrowError(ErrorCodes.NotValid);
 
         var clients = await _context.Clients
             .Where(x => request.Clients.Contains(x.Id))

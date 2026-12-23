@@ -3,6 +3,7 @@ using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Database.Entities.Catalog;
+using ApexPerformance.API.Features.Clients;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.DataTransferObjects;
 using ApexPerformance.API.Utilities;
@@ -61,6 +62,11 @@ public class CreateAppointmentEndpoint : Endpoint<CreateAppointmentRequest, Stat
 
     public override async Task HandleAsync(CreateAppointmentRequest request, CancellationToken cancellationToken)
     {
+        // Demo accounts stay apart from real ones (DemoAccounts).
+        if (!await DemoAccounts.CanPick(_context, _currentUserService, request.Clients, cancellationToken) ||
+            !await DemoAccounts.SameSide(_context, request.Coaches, request.Clients, cancellationToken))
+            ThrowError(ErrorCodes.NotValid);
+
         var clients = await _context.Clients
             .Where(x => request.Clients.Contains(x.Id))
             .ToListAsync(cancellationToken: cancellationToken);

@@ -1,6 +1,7 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
+using ApexPerformance.API.Features.Clients;
 using ApexPerformance.API.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,6 +56,10 @@ public static class TrainingAccess
     public static async Task<bool> CanManageClient(ApexPerformanceContext context,
         ICurrentUserService currentUserService, Guid clientId, CancellationToken cancellationToken)
     {
+        // Demo accounts stay apart from real ones (DemoAccounts).
+        if (!await DemoAccounts.CanPick(context, currentUserService, [clientId], cancellationToken))
+            return false;
+
         if (IsAdministrator(currentUserService))
             return true;
 
