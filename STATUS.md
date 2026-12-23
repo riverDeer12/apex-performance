@@ -9,12 +9,12 @@
 - **Zadnje ažurirano:** 2026-12-23
 
 ## Zadnje isporučeno
+- 2026-12-23 Obrisani korisnici, treneri i klijenti više se ne mogu prijaviti, a njihove prijave se gase; superadmin ne može obrisati sam sebe
 - 2026-12-23 Promjena lozinke odjavljuje sve ostale prijave tog korisnika (aplikacije, web i webshop)
 - 2026-12-23 Večernji e-mail (22:30) i GET api/training-alerts: sumnjivi treninzi dana (dva treninga isti dan, završen u sesiji bez vremena, nije spremio trener, kasno dodan u sesiju)
 - 2026-12-21 Trener prijavljen kao klijent: uvoz vlastitih treninga iz Excela/CSV-a (Numbers izvozom) i Excel predložak; vidi i svoje planirane treninge; api/profile vraća isCoachInClientProfile
 - 2026-12-18 Datum bazne cijene treninga 10.9.2026. (NN 132/2026, usluge); cjenik se ponovno objavljuje i pri promjeni bazne cijene ili datuma
 - 2026-12-18 Bazne cijene i dnevni cjenik (CSV, arhiva 30 dana) za pakete treninga; isti dan dodan pa uklonjen cjenik webshopa
-- 2026-12-18 Ugašen GET na 13 adresa koje mijenjaju podatke (odobri/odbij/otkaži termin, zahtjevi, raspored, activity, potvrda e-maila); primaju samo POST
 
 ## Čeka
 - Lažni treninzi 21. 12. (dva klijenta, sesija spremljena s računa superadmin): obrisati na webu; planirani trening iz 15:54 tek uz potvrdu trenera (na vlasniku).

@@ -49,7 +49,8 @@ public sealed class LoginEndpoint : Endpoint<LoginRequest, LoginResponse>
             .Include(x => x.Roles).ThenInclude(userRole => userRole.Role)
             .FirstOrDefaultAsync(x => x.UserName == request.Username, cancellationToken);
 
-        if (user is null)
+        // A deleted account gets the same answer as one that never existed.
+        if (user is null || await UserAccountAccess.IsClosedAsync(_context, user.Id, cancellationToken))
             ThrowError(ErrorCodes.UserNotFound);
 
         if (!user.IsValidPassword(request.Password))

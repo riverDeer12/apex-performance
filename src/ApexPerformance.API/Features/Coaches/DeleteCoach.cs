@@ -1,5 +1,6 @@
 ﻿using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Extensions;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,6 +43,8 @@ public class DeleteCoachEndpoint : EndpointWithoutRequest<DeleteCoachResponse>
 
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
+
+        await UserAccountAccess.EndSessionsIfClosedAsync(_context, coach.UserId, cancellationToken);
 
         await SendAsync(new DeleteCoachResponse(coach.Id, coach.FirstName, coach.LastName),
             cancellation: cancellationToken);

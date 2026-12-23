@@ -1,5 +1,7 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Extensions;
+using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,9 +13,12 @@ public class DeleteUserEndpoint : EndpointWithoutRequest<DeleteUserResponse>
 {
     private readonly ApexPerformanceContext _context;
 
-    public DeleteUserEndpoint(ApexPerformanceContext context)
+    private readonly ICurrentUserService _currentUserService;
+
+    public DeleteUserEndpoint(ApexPerformanceContext context, ICurrentUserService currentUserService)
     {
         _context = context;
+        _currentUserService = currentUserService;
     }
 
     public override void Configure()
@@ -26,6 +31,11 @@ public class DeleteUserEndpoint : EndpointWithoutRequest<DeleteUserResponse>
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
         var userId = Route<Guid>("id", isRequired: true);
+
+        // A deleted user can't log in and nothing in the apps restores them,
+        // so the last super admin could lock everyone out.
+        if (userId == _currentUserService.UserId)
+            ThrowError(ErrorCodes.UnauthorizedAction);
 
         var user = await _context.Users
             .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken: cancellationToken);
@@ -41,6 +51,8 @@ public class DeleteUserEndpoint : EndpointWithoutRequest<DeleteUserResponse>
         
         if(result == 0)
             ThrowError(ErrorCodes.SavingError);
+
+        await UserAccountAccess.EndSessionsIfClosedAsync(_context, user.Id, cancellationToken);
 
         await SendAsync(new DeleteUserResponse(user.Id, user.UserName), cancellation: cancellationToken);
     }

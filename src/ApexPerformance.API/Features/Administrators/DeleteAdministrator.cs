@@ -1,5 +1,6 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Extensions;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,6 +43,8 @@ public sealed class DeleteAdministratorEndpoint : EndpointWithoutRequest<DeleteA
 
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
+
+        await UserAccountAccess.EndSessionsIfClosedAsync(_context, administrator.UserId, cancellationToken);
 
         await SendAsync(new DeleteAdministratorResponse(administrator.Id), cancellation: cancellationToken);
     }

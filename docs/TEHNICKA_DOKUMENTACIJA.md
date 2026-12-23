@@ -194,6 +194,13 @@ i `WorkoutMusclesJob.FillMissingAsync` (vidi [poglavlje 5](#5-pozadinski-poslovi
   u istom spremanju opoziva sve druge aktivne sesije korisnika, i webshop (`RevokeReason` =
   `PasswordChanged`). Sesija iz koje je lozinka promijenjena ostaje; postavljanje iz linka iz maila
   nema sesiju pa gasi sve.
+- **Obrisani računi** (`UserAccountAccess.IsClosed`): ne može se prijaviti (aplikacije, web, webshop) obrisan
+  korisnik, obrisan trener (ni kad ima vlastiti klijentski profil) ni obrisan klijent koji nije trener. Prijava
+  vraća isto što i za nepostojećeg korisnika (`1202`, webshop `1102`), „zaboravljena lozinka” ne šalje mail, a
+  linkovi za lozinku ne vrijede. Provjera se radi i na svakom zahtjevu s tokenom, pa postojeće sesije prestaju
+  vrijediti odmah; brisanje ih uz to opoziva (`RevokeReason` = `Administrator`). Aktivan administratorski profil i
+  uloga SuperAdmin zadržavaju prijavu. Vraćanje (`IsDeleted = false`) ponovno otvara račun, ali za to nema endpointa.
+  Superadmin ne može obrisati vlastiti račun (`1101`).
 - **Provjera tokena pri svakom zahtjevu** (`UserSessionTokenValidation`):
   - token s ulogama (prijava) – mora postojati `UserSession` s tim `session_id`, istim korisnikom,
     `RevokedAt == null` i `ExpiresAt > now`; inače `401`,
@@ -811,7 +818,7 @@ Upravljanje korisnicima, ulogama i dozvolama – samo super admin (osim registra
 | GET | `api/roles/{id}/permissions` | SA |
 | POST | `api/roles/add-user` | SA |
 | GET / POST | `api/users` | SA |
-| PUT / DELETE | `api/users/{id}` | SA |
+| PUT / DELETE | `api/users/{id}` | SA; brisanje odjavljuje korisnika i onemogućuje mu prijavu, vlastiti račun ne može se obrisati (`1101`) |
 | GET | `api/users/{id}/roles` | SA |
 | POST | `api/users/register` | anonimno, RL: `registration` (+ globalni limit) |
 | POST | `api/users/reset-password` | prijavljen ili token iz linka za lozinku (jedini endpoint na kojem taj token vrijedi). Odjavljuje sve ostale prijave korisnika |
@@ -1265,6 +1272,7 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `InquiryTests.cs` | `SendInquiryValidator` i `SendInquiryEndpoint` – studio dobiva upit, skriveno polje, 503 kad mail ne ode |
 | `RegistrationTests.cs` | `RegisterUserValidator` – obavezna polja, e-mail, duljine |
 | `PasswordChangeSessionsTests.cs` | Nova lozinka gasi ostale sesije (i webshop), trenutačna ostaje; link iz maila gasi sve; tuđe i završene sesije netaknute |
+| `DeletedAccountTests.cs` | Obrisan korisnik, trener ili klijent ne može se prijaviti; tko ostaje (trener bez klijentskog profila, administrator, superadmin); gašenje sesija; SQL vidi i obrisane profile |
 | `PasswordLinkTokenTests.cs` | Linkovi za lozinku: vrijede samo na `reset-password`, jednokratni, stari linkovi bez namjene; obične prijave nepromijenjene; `notifications/send` samo SA |
 | `YoutubeHelperTests.cs` | `YoutubeHelper` – ID videa iz svih oblika YouTube linkova, sličica |
 | `PushTextsTests.cs` | `PushTexts` – jezici, zamjenski hrvatski, nijedan tekst prazan |

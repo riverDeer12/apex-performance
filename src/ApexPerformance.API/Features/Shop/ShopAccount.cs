@@ -61,8 +61,9 @@ public sealed class ShopLoginEndpoint : Endpoint<ShopLoginRequest, ShopLoginResp
             .Include(x => x.Roles).ThenInclude(userRole => userRole.Role)
             .FirstOrDefaultAsync(x => x.UserName == login || x.Email == login, cancellationToken);
 
-        // The same answer for an unknown user and a wrong password.
-        if (user is null || !user.IsValidPassword(request.Password))
+        // The same answer for an unknown user, a deleted account and a wrong password.
+        if (user is null || !user.IsValidPassword(request.Password) ||
+            await UserAccountAccess.IsClosedAsync(_context, user.Id, cancellationToken))
             ThrowError(ErrorCodes.WrongUserNameOrPassword);
 
         var now = DateTimeOffset.UtcNow;

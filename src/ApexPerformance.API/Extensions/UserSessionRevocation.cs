@@ -13,7 +13,7 @@ public static class UserSessionRevocation
     /// has no session, so it ends all of them. Doesn't save: the caller saves the sessions
     /// together with the new password.
     /// </summary>
-    public static async Task RevokeOtherSessionsAsync(ApexPerformanceContext context, Guid userId,
+    public static Task RevokeOtherSessionsAsync(ApexPerformanceContext context, Guid userId,
         ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         Guid? currentSessionId =
@@ -21,16 +21,24 @@ public static class UserSessionRevocation
                 ? sessionId
                 : null;
 
+        return RevokeSessionsAsync(context, userId, SessionRevokeReasons.PasswordChanged, currentSessionId,
+            cancellationToken);
+    }
+
+    /// <summary>Ends the user's active sessions on all channels. Doesn't save.</summary>
+    public static async Task RevokeSessionsAsync(ApexPerformanceContext context, Guid userId, string reason,
+        Guid? exceptSessionId, CancellationToken cancellationToken)
+    {
         var now = DateTimeOffset.UtcNow;
 
         var sessions = await context.UserSessions
             .Where(x => x.UserId == userId && x.RevokedAt == null && x.ExpiresAt > now)
             .ToListAsync(cancellationToken);
 
-        foreach (var session in sessions.Where(x => x.Id != currentSessionId))
+        foreach (var session in sessions.Where(x => x.Id != exceptSessionId))
         {
             session.RevokedAt = now;
-            session.RevokeReason = SessionRevokeReasons.PasswordChanged;
+            session.RevokeReason = reason;
         }
     }
 }

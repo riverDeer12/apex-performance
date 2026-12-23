@@ -45,7 +45,7 @@ public class ForgotPasswordEndpoint : Endpoint<ForgotPasswordRequest, ForgotPass
         var user = await _context.Users
             .FirstOrDefaultAsync(x => x.Email == request.Email, cancellationToken);
 
-        if (user == null)
+        if (user == null || await UserAccountAccess.IsClosedAsync(_context, user.Id, cancellationToken))
         {
             await SendAsync(new ForgotPasswordResponse(), cancellation: cancellationToken);
             return;

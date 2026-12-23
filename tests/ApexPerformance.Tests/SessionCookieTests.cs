@@ -157,6 +157,29 @@ public class SessionCookieTests
         Assert.NotNull(result.Failure);
     }
 
+    [Fact]
+    public async Task Session_of_a_deleted_user_is_not_a_login()
+    {
+        var (userId, token) = Login();
+
+        using (var scope = _services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApexPerformanceContext>();
+            var user = User.Init("deleted", "test-password", "deleted@example.com");
+            user.Id = userId;
+            db.Users.Add(user);
+            db.SaveChanges();
+
+            Assert.True((await Authenticate(Request(header: token))).Succeeded);
+
+            user.Delete();
+            db.SaveChanges();
+        }
+
+        Assert.False((await Authenticate(Request(header: token))).Succeeded);
+        Assert.False((await Authenticate(Request(cookie: token))).Succeeded);
+    }
+
     [Theory]
     // Another subdomain is the same site for SameSite, but not the same origin.
     [InlineData("same-site", null)]

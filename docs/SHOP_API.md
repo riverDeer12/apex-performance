@@ -76,6 +76,7 @@ not shop orders (other sites on the same Stripe account) are ignored.
 
 - `POST /api/shop/login` `{ username, password }` (username or email of the app account) returns a token. It opens a
   session of its own (`UserSessions.Channel = "Shop"`): the app's login doesn't end it and it doesn't end the app's.
+  A deleted account gets the same error as a wrong password (`1102`), and its session stops working (401).
   `GET /api/shop/me` returns the name, email, whether the user is a client and the client discount;
   `GET /api/shop/my-orders` lists their paid orders. Log out with `POST /api/authentication/logout`.
 - The checkout reads the token when one is sent: a client of the studio gets `ClientDiscountPercent` (set in the

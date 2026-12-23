@@ -13,7 +13,8 @@ public static class UserSessionTokenValidation
     /// <summary>
     /// Rejects login tokens whose user session was revoked
     /// (logged in on another device, revoked by administrator
-    /// or logged out). Login tokens are recognized by roles.
+    /// or logged out) or whose account was deleted
+    /// (<see cref="UserAccountAccess"/>). Login tokens are recognized by roles.
     /// Password link tokens (<see cref="PasswordLinkTokens"/>) are not
     /// logins: they work only on the set password endpoint and only
     /// while the password they were sent for is unchanged. Older link
@@ -55,12 +56,16 @@ public static class UserSessionTokenValidation
 
         var now = DateTimeOffset.UtcNow;
 
+        var closedAccounts = dbContext.Users.Where(UserAccountAccess.IsClosed);
+
         var isActive = await dbContext.UserSessions
+            .IgnoreQueryFilters()
             .AsNoTracking()
             .AnyAsync(x => x.Id == sessionId &&
                            x.UserId == userId &&
                            x.RevokedAt == null &&
-                           x.ExpiresAt > now,
+                           x.ExpiresAt > now &&
+                           !closedAccounts.Any(user => user.Id == x.UserId),
                 // Not cancelled with the request: a client leaving while the connection
                 // opens would log it as an error, and this check is a single small query.
                 CancellationToken.None);
@@ -100,6 +105,12 @@ public static class UserSessionTokenValidation
         if (passwordHash is null || !CryptographicOperations.FixedTimeEquals(
                 Encoding.UTF8.GetBytes(PasswordLinkTokens.PasswordStamp(passwordHash, signingKey)),
                 Encoding.UTF8.GetBytes(stamp)))
+        {
             context.Fail("Password link was already used.");
+            return;
+        }
+
+        if (await UserAccountAccess.IsClosedAsync(dbContext, userId, CancellationToken.None))
+            context.Fail("Account was deleted.");
     }
 }

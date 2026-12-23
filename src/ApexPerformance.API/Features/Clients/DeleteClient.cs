@@ -1,5 +1,6 @@
 ﻿using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Extensions;
 using ApexPerformance.API.Features.Trainings;
 using ApexPerformance.API.Services.Interfaces;
 using FastEndpoints;
@@ -47,6 +48,8 @@ public class DeleteClientEndpoint : EndpointWithoutRequest<DeleteClientResponse>
 
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
+
+        await UserAccountAccess.EndSessionsIfClosedAsync(_context, client.UserId, cancellationToken);
 
         await SendAsync(new DeleteClientResponse(client.Id),
             cancellation: cancellationToken);
