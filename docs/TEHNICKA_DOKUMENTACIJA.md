@@ -190,6 +190,10 @@ i `WorkoutMusclesJob.FillMissingAsync` (vidi [poglavlje 5](#5-pozadinski-poslovi
 - **Jedna sesija po korisniku**: prijava opoziva sve ostale aktivne sesije korisnika
   (`RevokeReason` = `NewLogin`). Webshop ima svoje sesije (`UserSession.Channel` = `Shop`) koje
   prijava u aplikaciju ne gasi i obrnuto.
+- **Nova lozinka odjavljuje ostale prijave** (`Extensions/UserSessionRevocation.cs`): `reset-password`
+  u istom spremanju opoziva sve druge aktivne sesije korisnika, i webshop (`RevokeReason` =
+  `PasswordChanged`). Sesija iz koje je lozinka promijenjena ostaje; postavljanje iz linka iz maila
+  nema sesiju pa gasi sve.
 - **Provjera tokena pri svakom zahtjevu** (`UserSessionTokenValidation`):
   - token s ulogama (prijava) – mora postojati `UserSession` s tim `session_id`, istim korisnikom,
     `RevokedAt == null` i `ExpiresAt > now`; inače `401`,
@@ -810,7 +814,7 @@ Upravljanje korisnicima, ulogama i dozvolama – samo super admin (osim registra
 | PUT / DELETE | `api/users/{id}` | SA |
 | GET | `api/users/{id}/roles` | SA |
 | POST | `api/users/register` | anonimno, RL: `registration` (+ globalni limit) |
-| POST | `api/users/reset-password` | prijavljen ili token iz linka za lozinku (jedini endpoint na kojem taj token vrijedi) |
+| POST | `api/users/reset-password` | prijavljen ili token iz linka za lozinku (jedini endpoint na kojem taj token vrijedi). Odjavljuje sve ostale prijave korisnika |
 
 Registracija šalje dobrodošlicu korisniku i obavijest studiju (`NewRegistrationEmail`) kroz Hangfire.
 
@@ -1260,6 +1264,7 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `WorkoutSuggestionsTests.cs` | `WorkoutSuggestions` |
 | `InquiryTests.cs` | `SendInquiryValidator` i `SendInquiryEndpoint` – studio dobiva upit, skriveno polje, 503 kad mail ne ode |
 | `RegistrationTests.cs` | `RegisterUserValidator` – obavezna polja, e-mail, duljine |
+| `PasswordChangeSessionsTests.cs` | Nova lozinka gasi ostale sesije (i webshop), trenutačna ostaje; link iz maila gasi sve; tuđe i završene sesije netaknute |
 | `PasswordLinkTokenTests.cs` | Linkovi za lozinku: vrijede samo na `reset-password`, jednokratni, stari linkovi bez namjene; obične prijave nepromijenjene; `notifications/send` samo SA |
 | `YoutubeHelperTests.cs` | `YoutubeHelper` – ID videa iz svih oblika YouTube linkova, sličica |
 | `PushTextsTests.cs` | `PushTexts` – jezici, zamjenski hrvatski, nijedan tekst prazan |

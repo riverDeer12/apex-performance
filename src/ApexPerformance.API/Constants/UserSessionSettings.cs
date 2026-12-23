@@ -19,6 +19,9 @@ public static class SessionRevokeReasons
 
     /// <summary>User logged out.</summary>
     public const string Logout = "Logout";
+
+    /// <summary>User set a new password on another device or from an emailed link.</summary>
+    public const string PasswordChanged = "PasswordChanged";
 }
 
 public static class UserSessionChannels

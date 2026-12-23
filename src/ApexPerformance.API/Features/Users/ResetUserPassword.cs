@@ -1,5 +1,6 @@
 ﻿using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Extensions;
 using ApexPerformance.API.Services;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.DataTransferObjects;
@@ -49,6 +50,9 @@ public class ResetUserPasswordEndpoint : Endpoint<ResetUserPasswordRequest, Stat
         user.EmailConfirmed = true;
 
         _context.Users.Update(user);
+
+        // Saved together with the password: whoever knew the old one is logged out.
+        await UserSessionRevocation.RevokeOtherSessionsAsync(_context, user.Id, HttpContext.User, cancellationToken);
 
         var result = await _context.SaveChangesAsync(cancellationToken);
 
