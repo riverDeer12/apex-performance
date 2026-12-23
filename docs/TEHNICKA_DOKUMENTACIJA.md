@@ -424,7 +424,11 @@ automatski odbija zahtjeve na koje nitko nije odgovorio prije početka termina. 
 generiraju termine sljedećeg tjedna (`POST api/recurring-appointments/generate-next-week`, 201 kad je
 napravljen barem jedan termin, 204 kad nijedan), a klijenti dobivaju e-mail s tjednim rasporedom. Klijent bez
 kredita preskače se sam, ostali klijenti tog ponavljajućeg termina dobivaju termin (`RecurringCredits.Split`; do
-23. 12. 2026. preskakao se cijeli termin). Krediti se broje kroz cijeli tjedan: klijent s jednim kreditom u dva
+23. 12. 2026. preskakao se cijeli termin). Generiraju se samo aktivni (`IsActive`) i neobrisani ponavljajući termini,
+redom po datumu i vremenu (do 23. 12. 2026. i neaktivni). Isti izračun (`NextWeekPlan.BuildAsync`) daje
+`GET api/recurring-appointments/next-week/preview`: `{ appointments: [{ startTime, endTime, type, clients,
+clientsWithoutCredits, skipped: null | "NoCredits" | "SlotTaken" }], appointmentsToMake, credits }`. „Idući tjedan” je
+sljedećih 7 dana od sutra (`DateExtensions.GetNextWeekday`). Krediti se broje kroz cijeli tjedan: klijent s jednim kreditom u dva
 ponavljajuća termina dobiva samo prvi. Raspored e-mailom i pushom dobivaju samo klijenti koji su dobili termin,
 preskočeni dobivaju uobičajeni e-mail i push o kreditima.
 
@@ -609,6 +613,7 @@ skida kredite i šalje e-mail/push klijentima.
 | PUT / DELETE | `api/recurring-appointments/{id}` | SA, Admin, Coach |
 | POST | `api/recurring-appointments/{id}/activity` | SA, Admin, Coach |
 | POST | `api/recurring-appointments/generate-next-week` | Coach |
+| GET | `api/recurring-appointments/next-week/preview` | Coach – što bi generiranje napravilo, bez promjena (`NextWeekPlan`) |
 
 ### 4.3 AuditLogs
 
