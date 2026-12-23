@@ -28,7 +28,7 @@ when Firebase reports them invalid, and the update tokens of a training once its
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| PUT | `/live-activity-tokens` | `{ "deviceToken": "<FCM token>", "kind": "pushToStart" \| "update", "trainingId": "guid" \| null, "token": "<hex>" }` | `200`. `404` when the FCM token isn't the logged user's device or the training isn't visible to the user (clients: their started or completed trainings). `trainingId` required for `update`, null for `pushToStart`. An update token of a training that already ended ends that activity right away. |
+| PUT | `/live-activity-tokens` | `{ "deviceToken": "<FCM token>", "kind": "pushToStart" \| "update", "trainingId": "guid" \| null, "token": "<hex>" }` | `200`. `404` when the FCM token isn't the logged user's device or the training isn't visible to the user (clients: their started or completed trainings). `trainingId` required for `update`, null for `pushToStart`. An update token of a training that already ended, was completed or was deleted (after its start) ends that activity right away: a start undone within seconds, before the iPhone registered its activity, would otherwise keep running on the lock screen (23.12.2026). |
 | POST | `/live-activity-tokens/remove` | `{ "deviceToken": "<FCM token>", "trainingId": "guid" \| null }` | `200`. All tokens of the device (logout), or only the update token of one training. Only the user's own devices. |
 
 `PUT /trainings/{id}/times` takes an optional `"deviceToken": "<FCM token>"`: the iPhone that starts the

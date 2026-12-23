@@ -56,11 +56,14 @@ public class RegisterLiveActivityTokenEndpoint : Endpoint<RegisterLiveActivityTo
 
         if (kind == LiveActivityTokenKind.Update)
         {
-            // Only trainings the user sees: a client their trainings in progress.
+            // Only trainings the user sees: a client their trainings in progress. Deleted ones too: a
+            // training started and deleted before the iPhone registered its activity (a start by
+            // mistake, undone at once) must still end it, or it runs on the lock screen.
             var training = await (await TrainingAccess.GetVisibleTrainings(_context, _currentUserService,
                     cancellationToken))
+                .IgnoreQueryFilters()
                 .Where(x => x.Id == request.TrainingId)
-                .Select(x => new { x.Id, x.StartedAt, x.EndedAt, x.IsCompleted })
+                .Select(x => new { x.Id, x.StartedAt, x.EndedAt, x.IsCompleted, x.IsDeleted })
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (training is null)
@@ -69,7 +72,8 @@ public class RegisterLiveActivityTokenEndpoint : Endpoint<RegisterLiveActivityTo
             trainingId = training.Id;
             // Started and then ended or completed. Not a training that isn't started yet:
             // the app links its activity to the new training before saving its start.
-            trainingFinished = training.StartedAt is not null && (training.EndedAt is not null || training.IsCompleted);
+            trainingFinished = LiveActivityTokens.TrainingFinished(training.StartedAt, training.EndedAt,
+                training.IsCompleted, training.IsDeleted);
         }
 
         var existing = await _context.LiveActivityTokens
@@ -118,6 +122,15 @@ public sealed class RegisterLiveActivityTokenValidator : Validator<RegisterLiveA
 
 public static class LiveActivityTokens
 {
+    /// <summary>
+    /// The training's activity must end as soon as its update token arrives: started and then ended,
+    /// completed or deleted. Not one that isn't started yet: the app links its activity to the new
+    /// training before saving its start.
+    /// </summary>
+    public static bool TrainingFinished(DateTimeOffset? startedAt, DateTimeOffset? endedAt, bool isCompleted,
+        bool isDeleted)
+        => startedAt is not null && (endedAt is not null || isCompleted || isDeleted);
+
     public static LiveActivityTokenKind? ParseKind(string? kind)
         => Enum.TryParse<LiveActivityTokenKind>(kind, ignoreCase: true, out var parsed) &&
            Enum.IsDefined(parsed) && !int.TryParse(kind, out _)
