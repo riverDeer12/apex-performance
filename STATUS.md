@@ -9,12 +9,12 @@
 - **Zadnje ažurirano:** 2026-12-23
 
 ## Zadnje isporučeno
+- 2026-12-25 Podsjetnik i Live Activity sesije: „Završi sesiju (N)” (iOS 1.27+ dobiva kategoriju sesije, starije verzije ostaju kao prije)
 - 2026-12-23 Pregled prije generiranja rasporeda (GET next-week/preview); generiranje više ne radi termine iz neaktivnih ponavljajućih termina
 - 2026-12-23 Live Activity: trening pokrenut pa obrisan prije nego što se iPhone javio više ne ostaje na zaključanom zaslonu klijenta
 - 2026-12-23 Potpis na treningu: API sprema tko je trening pokrenuo, završio i označio odrađenim i vraća ga u popisu treninga (klijent vidi samo ime trenera, ostale kao „Studio”); migracija Training signature
 - 2026-12-23 Treninge iz aplikacija pokreće i završava i sesiju sprema samo trener tog klijenta (ne admin ni superadmin); push za novi trening samo kad je izričito tražen; Generiraj raspored preskače samo klijenta bez kredita, ne cijeli termin
 - 2026-12-23 Lažni treninzi od 21. 12. obrisani na webu (vlasnik)
-- 2026-12-23 Demo računi (korisničko ime sadrži „demo”) odvojeni od stvarnih: treneri i administratori ne vide ni ne biraju demo klijente, demo trener vidi samo demo klijente; samo SuperAdmin vidi sve
 
 ## Čeka
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).

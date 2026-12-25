@@ -18,6 +18,19 @@ public static class TrainingEndReminder
     // UNNotificationCategory of the iOS app with the "End training" action (END_TRAINING).
     public const string IosCategory = "TRAINING_END_REMINDER";
 
+    // Sessions up to this size get a category with their size ("End session (3)"), bigger ones one without.
+    public const int MaxCountedSession = 12;
+
+    /// <summary>
+    /// The category of a reminder: a session's says how many trainings its action ends
+    /// (TRAINING_END_REMINDER_SESSION_3, or _SESSION_MANY). iOS versions before these categories (until
+    /// 1.26) keep the one category: they would show a session's reminder without its action.
+    /// </summary>
+    public static string IosCategoryFor(int sessionTrainings, string? appVersion = "99.0")
+        => sessionTrainings <= 1 || !KnowsSessionCategories(appVersion) ? IosCategory
+            : sessionTrainings <= MaxCountedSession ? $"{IosCategory}_SESSION_{sessionTrainings}"
+            : $"{IosCategory}_SESSION_MANY";
+
     public static readonly TimeSpan After = TimeSpan.FromHours(1);
 
     // The longest a training can last (ChangeTrainingTimesValidator): after
@@ -36,7 +49,18 @@ public static class TrainingEndReminder
         public bool IsRunning => !IsDeleted && StartedAt is not null && EndedAt is null && !IsCompleted;
     }
 
-    public record Device(string Token, string Platform, string? Language);
+    // AppVersion: of the app on the device ("1.27"), null when it didn't send one.
+    public record Device(string Token, string Platform, string? Language, string? AppVersion = null);
+
+    // First iOS version with the session categories ("End session (3)").
+    public static readonly Version FirstVersionWithSessionCategories = new(1, 27);
+
+    /// <summary>
+    /// Whether the iOS app on the device knows the session categories. Older ones show a notification
+    /// of an unknown category without its action, so they keep getting the one category.
+    /// </summary>
+    public static bool KnowsSessionCategories(string? appVersion)
+        => Version.TryParse(appVersion, out var version) && version >= FirstVersionWithSessionCategories;
 
     /// <summary>
     /// A reminder is scheduled for each new start: the training runs after the
@@ -164,7 +188,7 @@ public static class TrainingEndReminder
                 Aps = new Aps
                 {
                     Sound = "default",
-                    Category = IosCategory,
+                    Category = IosCategoryFor((others?.Count ?? 0) + 1, device.AppVersion),
                     ThreadId = training.Id.ToString()
                 }
             }

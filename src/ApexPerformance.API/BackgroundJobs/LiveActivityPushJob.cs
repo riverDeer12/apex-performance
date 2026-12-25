@@ -213,7 +213,8 @@ public class LiveActivityPushJob
         var sends = devices
             .Where(x => pushToStartTokens.ContainsKey(x.Id))
             .Select(x => new LiveActivityPush.Send(x.Id, LiveActivityPush.Start, pushToStartTokens[x.Id],
-                LiveActivityPush.StartMessage(model, x.Token, pushToStartTokens[x.Id], x.Language, false, now)))
+                LiveActivityPush.StartMessage(model, x.Token, pushToStartTokens[x.Id], x.Language, false, now,
+                    running.Count)))
             .ToList();
 
         if (sends.Count > 0)

@@ -140,8 +140,10 @@ public static class LiveActivityPush
     public static string SessionClientNames(IEnumerable<string?> firstNames)
         => string.Join(", ", firstNames.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()));
 
+    /// <param name="sessionClients">Clients of the session the activity stands for: its end button ends
+    /// all their trainings and says so ("End session (3)").</param>
     public static Message StartMessage(Training training, string fcmToken, string pushToStartToken,
-        string? language, bool forClient, DateTimeOffset now)
+        string? language, bool forClient, DateTimeOffset now, int sessionClients = 1)
     {
         var texts = PushTexts.LiveActivity(language ?? PushTexts.Croatian);
 
@@ -155,7 +157,9 @@ public static class LiveActivityPush
             ["clientName"] = name,
             ["inProgressText"] = texts.InProgress,
             ["endedText"] = texts.Ended,
-            ["endText"] = texts.End,
+            ["endText"] = sessionClients > 1 && !forClient
+                ? PushTexts.EndSession(language ?? PushTexts.Croatian, sessionClients)
+                : texts.End,
             // Clients can't end trainings.
             ["showsEndButton"] = !forClient
         };

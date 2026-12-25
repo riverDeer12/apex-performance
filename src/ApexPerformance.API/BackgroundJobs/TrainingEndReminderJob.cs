@@ -92,7 +92,7 @@ public class TrainingEndReminderJob
         var devices = await _context.DeviceTokens
             .AsNoTracking()
             .Where(x => x.UserId == coachUserId)
-            .Select(x => new TrainingEndReminder.Device(x.Token, x.Platform, x.Language))
+            .Select(x => new TrainingEndReminder.Device(x.Token, x.Platform, x.Language, x.AppVersion))
             .ToListAsync();
 
         devices = devices.GroupBy(x => x.Token).Select(x => x.First()).ToList();

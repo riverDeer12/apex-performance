@@ -94,6 +94,18 @@ public static class PushTexts
         _ => new("Trening je u tijeku", "Kraj", "Završi trening")
     };
 
+    /// <summary>
+    /// "End session (3)": the end button of a session's Live Activity on the coach's iPhone, which
+    /// ends every training of the session. The same as the iOS app's "end_session_count".
+    /// </summary>
+    public static string EndSession(string language, int clients) => Normalize(language) switch
+    {
+        English => $"End session ({clients})",
+        Italian => $"Termina sessione ({clients})",
+        German => $"Session beenden ({clients})",
+        _ => $"Završi sesiju ({clients})"
+    };
+
     public static PushText MonthlyReview(string language) => Pick(language,
         new("Mjesečni review", "Trener je napisao review tvog mjeseca."),
         new("Monthly review", "Your coach wrote the review of your month."),

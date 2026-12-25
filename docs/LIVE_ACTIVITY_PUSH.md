@@ -182,7 +182,11 @@ vremena. Želiš li ga završiti?". The training is never ended by the backend: 
   `endedAt` = now and `"onlyIfRunning": true`: the times change only if the training still runs with that start
   (to the second), otherwise nothing changes and the current times are returned (a reminder tapped after the
   training was ended or restarted elsewhere).
-- iOS: a notification with `aps.category` = `TRAINING_END_REMINDER` (the app's action `END_TRAINING`),
+- iOS: a notification with `aps.category` = `TRAINING_END_REMINDER` (the app's action `END_TRAINING`); a session's
+  reminder on iOS 1.27 and later (`DeviceTokens.AppVersion`) gets `TRAINING_END_REMINDER_SESSION_<n>` (n = 2–12) or
+  `TRAINING_END_REMINDER_SESSION_MANY`, whose action says "End session (n)", since it ends every training of the
+  session. Older versions keep the one category (they would show an unknown one without its action). The coach's
+  session Live Activity started by push (`StartSessionForCoach`) has `endText` "End session (n)" too.
   `apns-collapse-id` = training id. A tap opens the training.
 - Android: data only, with `title` and `body` in the data, so the app shows it with the action (a notification
   payload would be shown by the system without it).
