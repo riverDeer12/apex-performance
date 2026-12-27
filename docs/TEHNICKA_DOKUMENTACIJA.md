@@ -515,7 +515,10 @@ neuspjelo otvaranje Stripe sesije otkazuju narudžbu i time oslobađaju komade.
 
 - EF Core migracije su u `Database/Migrations` (prva `20250627082856_Init00`, zadnja u vrijeme
   pisanja `20261223215746_Training signature` (na `Trainings` dodaje prazne stupce `StartedBy`, `EndedBy` i
-  `CompletedBy`, id korisnika koji je trening pokrenuo, završio i označio odrađenim; postojeći treninzi ostaju bez njih);
+  `CompletedBy`, id korisnika koji je trening pokrenuo, završio i označio odrađenim; za starije treninge ih pri
+  pokretanju popunjava `TrainingSignatureBackfillJob` iz temporalne povijesti `Trainings`: `UpdatedBy` verzije u kojoj je
+  polje dobilo trenutnu vrijednost; vremena i status mijenjaju samo zahtjevi prijavljenih korisnika, ne pozadinski
+  poslovi; puni samo prazna polja preko `ExecuteUpdate`, pa ne mijenja `UpdatedBy` ni povijest promjena);
   snapshot `ApexPerformanceContextModelSnapshot`).
   Jedna stara migracija (`20250828165828_RemovedCoachManyToMany00`) je isključena iz kompilacije u
   csproju.

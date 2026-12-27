@@ -1,3 +1,4 @@
+using ApexPerformance.API.Features.Trainings;
 using ApexPerformance.API.Features.PriceLists;
 using ApexPerformance.API.Features.Shop;
 using ApexPerformance.API;
@@ -221,6 +222,9 @@ BackgroundJob.Enqueue<IPersonalRecordService>(service => service.CalculateMissin
 
 // Muscles of workouts added before muscles existed, guessed from their names.
 BackgroundJob.Enqueue<WorkoutMusclesJob>(job => job.FillMissingAsync());
+
+// Who started, ended and completed trainings saved before the signature existed, from their history.
+BackgroundJob.Enqueue<TrainingSignatureBackfillJob>(job => job.FillMissingAsync());
 
 app.Run();
 
