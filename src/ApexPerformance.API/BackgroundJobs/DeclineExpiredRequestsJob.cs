@@ -1,5 +1,6 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Utilities;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +11,9 @@ namespace ApexPerformance.API.BackgroundJobs;
 /// can no longer be approved, so they are declined:
 /// appointments clients asked for (Pending) and cancelation
 /// or join requests (Pending or InProgress).
+/// Each appointment under its <see cref="AppointmentLock"/>, with the status read again after it:
+/// one approved meanwhile (credit taken, or the appointment canceled and the credit given back)
+/// is left as it is instead of being declined over that.
 /// </summary>
 public class DeclineExpiredRequestsJob
 {
@@ -68,18 +72,38 @@ public class DeclineExpiredRequestsJob
         var declinedStatus = await _context.AppointmentStatuses
             .SingleAsync(x => x.Name == BusinessStatuses.Declined);
 
-        var expiredAppointments = await _context.Appointments
+        // Only the ids here: what is declined is decided on what is read under each lock.
+        var expiredAppointmentIds = await _context.Appointments
             .Where(appointment =>
                 appointment.AppointmentStatus.Name == BusinessStatuses.Pending &&
                 appointment.StartTime <= now)
+            .Select(appointment => appointment.Id)
             .ToListAsync();
 
-        foreach (var appointment in expiredAppointments)
-            appointment.AppointmentStatus = declinedStatus;
+        var declined = 0;
 
-        await _context.SaveChangesAsync();
+        foreach (var appointmentId in expiredAppointmentIds)
+        {
+            await using var appointmentLock = await AppointmentLock.BeginAsync(_context, appointmentId, default);
 
-        return expiredAppointments.Count;
+            var appointment = await _context.Appointments
+                .FirstOrDefaultAsync(appointment =>
+                    appointment.Id == appointmentId &&
+                    appointment.AppointmentStatus.Name == BusinessStatuses.Pending &&
+                    appointment.StartTime <= now);
+
+            if (appointment is null)
+                continue;
+
+            appointment.AppointmentStatusId = declinedStatus.Id;
+
+            await _context.SaveChangesAsync();
+            await appointmentLock.CommitAsync(default);
+
+            declined++;
+        }
+
+        return declined;
     }
 
     private async Task<int> DeclineExpiredAppointmentRequests(DateTimeOffset now)
@@ -87,18 +111,42 @@ public class DeclineExpiredRequestsJob
         var declinedStatus = await _context.AppointmentRequestStatuses
             .SingleAsync(x => x.Name == BusinessStatuses.Declined);
 
-        var expiredRequests = await _context.AppointmentRequests
+        // Only the appointments here: what is declined is decided on what is read under each lock.
+        var appointmentIds = await _context.AppointmentRequests
             .Where(request =>
                 (request.AppointmentRequestStatus.Name == BusinessStatuses.Pending ||
                  request.AppointmentRequestStatus.Name == BusinessStatuses.InProgress) &&
                 request.Appointment.StartTime <= now)
+            .Select(request => request.AppointmentId)
+            .Distinct()
             .ToListAsync();
 
-        foreach (var request in expiredRequests)
-            request.AppointmentRequestStatus = declinedStatus;
+        var declined = 0;
 
-        await _context.SaveChangesAsync();
+        foreach (var appointmentId in appointmentIds)
+        {
+            await using var appointmentLock = await AppointmentLock.BeginAsync(_context, appointmentId, default);
 
-        return expiredRequests.Count;
+            var expiredRequests = await _context.AppointmentRequests
+                .Where(request =>
+                    request.AppointmentId == appointmentId &&
+                    (request.AppointmentRequestStatus.Name == BusinessStatuses.Pending ||
+                     request.AppointmentRequestStatus.Name == BusinessStatuses.InProgress) &&
+                    request.Appointment.StartTime <= now)
+                .ToListAsync();
+
+            if (expiredRequests.Count == 0)
+                continue;
+
+            foreach (var request in expiredRequests)
+                request.AppointmentRequestStatusId = declinedStatus.Id;
+
+            await _context.SaveChangesAsync();
+            await appointmentLock.CommitAsync(default);
+
+            declined += expiredRequests.Count;
+        }
+
+        return declined;
     }
 }

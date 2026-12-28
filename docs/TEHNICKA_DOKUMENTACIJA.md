@@ -601,7 +601,9 @@ skida kredite i šalje e-mail/push klijentima.
 
 **Promjene statusa termina jedna po jedna (`Utilities/AppointmentLock.cs`).** Pod istim zaključavanjem rade
 `POST api/appointments/cancel/{id}`, `decline/{id}`, `approve/{id}` i `progress/{id}` te
-`POST api/appointment-requests/approve/{id}` (samo zahtjev za otkazivanje) i `decline/{id}`. Svaki prvo uzima
+`POST api/appointment-requests/approve/{id}` (samo zahtjev za otkazivanje) i `decline/{id}`, te posao
+`DeclineExpiredRequestsJob` (termin po termin, status ponovno pročitan nakon zaključavanja, pa ne odbija termin ni
+zahtjev koji je u međuvremenu odobren). Svaki prvo uzima
 SQL Server application lock `appointment-<id>` (`sp_getapplock`, Exclusive, vlasnik je sesija, čeka najviše 15 s;
 ako ga ne dobije, baca grešku i ništa ne mijenja), zatim otvara transakciju i tek onda čita termin, klijente i
 status zahtjeva te odlučuje (`AppointmentStatusChanges`). Lock se uzima prije transakcije jer su Appointments i
@@ -613,7 +615,7 @@ Hangfire poslovi, push i e-mail o statusu idu nakon commita – osim e-maila i p
 stanje: ponovno odobrenje istog zahtjeva i izravno otkazivanje otkazanog termina vraćaju `AlreadyChanged`, drugi
 zahtjev za već otkazan termin označi se odobrenim bez povrata, pokretanje otkazanog termina se odbija, a odobreni
 zahtjev se više ne može odbiti. Na bazi koja nije relacijska (InMemory u testima) nema transakcije ni
-zaključavanja. Pridruživanje (JoinRequest), `DeclineExpiredRequestsJob` i ostali tokovi koji mijenjaju kredite
+zaključavanja. Pridruživanje (JoinRequest) i ostali tokovi koji mijenjaju kredite
 (kreiranje termina, generiranje rasporeda) ne koriste ovo zaključavanje. Lock štiti samo jedan termin: krediti
 istog klijenta mijenjani istovremeno preko dva različita termina i dalje se mogu pregaziti.
 
@@ -1333,7 +1335,7 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `PasswordHashingTests.cs` | PBKDF2 hash sa solju (stane u stupac), prepoznavanje starog SHA-512 hasha i prelazak na novi pri prijavi, pogrešna lozinka ne mijenja hash, žig linka se mijenja s novim hashem; najmanje 8 znakova (`1003`) u `CreateUserValidator` i `ResetPasswordValidator` |
 | `NutritionAccessTests.cs` | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata samo za SA, Admin i Coach |
 | `CancelationRequestCreditsTests.cs` | Odobrenje zahtjeva za otkazivanje vraća samo uzete kredite i ništa za već otkazan ili odbijen termin (InMemory) |
-| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje zahtjeva dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje – kredit vraćen točno jednom; pokretanje i otkazivanje te odobrenje i otkazivanje istovremeno, za oba redoslijeda spremanja (konačni status i krediti; nakon pokretanja i otkazivanja ponovno otkazivanje ne vraća kredit); odobreni zahtjev se ne može odbiti; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Odbijanje termina (`decline`) nema vlastiti test utrke. Bez `APEX_TEST_SQLSERVER` preskočeno |
+| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje zahtjeva dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje – kredit vraćen točno jednom; pokretanje i otkazivanje te odobrenje i otkazivanje istovremeno, za oba redoslijeda spremanja (konačni status i krediti; nakon pokretanja i otkazivanja ponovno otkazivanje ne vraća kredit); odobreni zahtjev se ne može odbiti; `DeclineExpiredRequestsJob` ne odbija termin ni zahtjev za otkazivanje odobren u međuvremenu; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Odbijanje termina (`decline`) nema vlastiti test utrke. Bez `APEX_TEST_SQLSERVER` preskočeno |
 | `ShopInternalRulesTests.cs` | `ShopPromo` (`Normalize`, `UnitDiscount` postotak/iznos, zaokruživanje, kod za neke proizvode, `ClientUnitDiscount`), `ShopVisitPaths` (`Normalize`, `IsEvent`), `ShopOrders` (`DiscountLabel`, `ToResponse`) |
 
 Pokretanje iz korijena repozitorija:

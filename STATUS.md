@@ -9,7 +9,7 @@
 - **Zadnje ažurirano:** 2026-12-28
 
 ## Zadnje isporučeno
-- 2026-12-28 Termini: otkazivanje, odbijanje, odobravanje, pokretanje i odgovor na zahtjev za otkazivanje rade pod zaključavanjem termina u jednoj transakciji; testovi na lokalnom SQL Serveru pokazuju jedan povrat kredita u testiranim utrkama (samo lokalno; nije pushano ni na test)
+- 2026-12-28 Termini: otkazivanje, odbijanje, odobravanje, pokretanje, odgovor na zahtjev za otkazivanje i posao isteklih zahtjeva rade pod zaključavanjem termina u jednoj transakciji; utrke provjerene samo na lokalnom SQL Serveru (na testu, čeka odobrenje za produkciju)
 - 2026-12-28 Bruno kolekcija: prijavni podaci i tokeni su tajne varijable okruženja (na testu, čeka pregled vlasnika)
 - 2026-12-27 Potpis starijih treninga (pokrenuo, završio, označio odrađenim) popunjen iz povijesti tablice Trainings pri pokretanju
 - 2026-12-25 Podsjetnik i Live Activity sesije: „Završi sesiju (N)” (iOS 1.27+ dobiva kategoriju sesije, starije verzije ostaju kao prije)
@@ -17,8 +17,8 @@
 - 2026-12-23 Live Activity: trening pokrenut pa obrisan prije nego što se iPhone javio više ne ostaje na zaključanom zaslonu klijenta
 
 ## Čeka
-- Zaključavanje termina: čeka pregled vlasnika, zatim test; na produkciju tek uz izričito odobrenje vlasnika. Nije provjereno na test API-ju ni na deploy runneru (SQL testovi se tamo preskaču).
-- Popisano, nije popravljeno: pridruživanje (JoinRequest) i DeclineExpiredRequestsJob bez zaključavanja; e-mail i push o niskom stanju kredita šalju se prije commita; krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus.
+- Zaključavanje termina: na testu (posao isteklih zahtjeva čeka pregled); na produkciju tek uz izričito odobrenje vlasnika. Nije provjereno ručno na test API-ju ni na deploy runneru (SQL testovi se tamo preskaču).
+- Popisano, nije popravljeno: pridruživanje (JoinRequest) bez zaključavanja; e-mail i push o niskom stanju kredita šalju se prije commita; krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus.
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).
 - Google Play: novi podaci za prijavu recenzenata (demo trener i klijent umjesto superadmina) na pregledu kod Googlea.
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).
