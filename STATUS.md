@@ -17,8 +17,8 @@
 - 2026-12-23 Potpis na treningu: API sprema tko je trening pokrenuo, završio i označio odrađenim i vraća ga u popisu treninga (klijent vidi samo ime trenera, ostale kao „Studio”); migracija Training signature
 
 ## Čeka
-- Zaključavanje termina: čeka pregled vlasnika, zatim test; na produkciju tek uz izričito odobrenje vlasnika. Nije provjereno na test API-ju ni na deploy runneru (SQL testovi se tamo preskaču).
-- Popisano, nije popravljeno: pridruživanje (JoinRequest) i DeclineExpiredRequestsJob bez zaključavanja; e-mail i push o niskom stanju kredita šalju se prije commita; krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus.
+- Zaključavanje termina: na testu (posao isteklih zahtjeva čeka pregled); na produkciju tek uz izričito odobrenje vlasnika. Nije provjereno ručno na test API-ju ni na deploy runneru (SQL testovi se tamo preskaču).
+- Popisano, nije popravljeno: pridruživanje (JoinRequest) bez zaključavanja; e-mail i push o niskom stanju kredita šalju se prije commita; krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus.
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).
 - Google Play: novi podaci za prijavu recenzenata (demo trener i klijent umjesto superadmina) na pregledu kod Googlea.
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).

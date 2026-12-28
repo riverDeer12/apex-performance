@@ -1,3 +1,5 @@
+using ApexPerformance.API.BackgroundJobs;
+using Microsoft.Extensions.Logging.Abstractions;
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
@@ -221,7 +223,7 @@ public class AppointmentConcurrencyTests
     /// the side that got it first doesn't meet the other (it waits for the lock) and goes on after
     /// a moment; the other then reads what the first committed.
     /// </summary>
-    private sealed class OrderedAppointmentSave(SaveTurn turn, bool first) : SaveChangesInterceptor
+    private sealed class OrderedAppointmentSave(SaveTurn turn, bool first, Type? entity = null) : SaveChangesInterceptor
     {
         private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
         private bool _held;
@@ -230,8 +232,9 @@ public class AppointmentConcurrencyTests
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            var changesAppointment = eventData.Context!.ChangeTracker.Entries<Appointment>()
-                .Any(x => x.State == EntityState.Modified);
+            var changed = entity ?? typeof(Appointment);
+            var changesAppointment = eventData.Context!.ChangeTracker.Entries()
+                .Any(x => x.State == EntityState.Modified && x.Metadata.ClrType == changed);
 
             if (changesAppointment && !_held)
             {
@@ -281,7 +284,7 @@ public class AppointmentConcurrencyTests
 
     private sealed record Seeded(Guid AppointmentId, Guid ClientId, Guid FirstRequestId, Guid SecondRequestId);
 
-    private Seeded Seed(int credits, string status = BusinessStatuses.Approved)
+    private Seeded Seed(int credits, string status = BusinessStatuses.Approved, DateTimeOffset? start = null)
     {
         using var context = _db.Create();
 
@@ -297,7 +300,7 @@ public class AppointmentConcurrencyTests
         var appointment = new Appointment
         {
             Id = Guid.NewGuid(),
-            StartTime = DateTimeOffset.UtcNow.AddDays(2),
+            StartTime = start ?? DateTimeOffset.UtcNow.AddDays(2),
             EndTime = DateTimeOffset.UtcNow.AddDays(2).AddHours(1),
             AppointmentType = context.AppointmentTypes.Single(),
             AppointmentStatus = context.AppointmentStatuses.Single(x => x.Name == status),
@@ -398,6 +401,12 @@ public class AppointmentConcurrencyTests
         var endpoint = Factory.Create<DeclineAppointmentRequestEndpoint>(
             ctx => ctx.Request.RouteValues["id"] = requestId.ToString(), context);
         await endpoint.HandleAsync(CancellationToken.None);
+    };
+
+    private Func<Task> DeclineExpired(IInterceptor interceptor) => async () =>
+    {
+        await using var context = _db.Create(interceptor);
+        await new DeclineExpiredRequestsJob(context, NullLogger<DeclineExpiredRequestsJob>.Instance).Run();
     };
 
     private static bool _warm;
@@ -663,5 +672,56 @@ public class AppointmentConcurrencyTests
         Assert.Equal(BusinessStatuses.Approved, requests[0]);
         Assert.Equal(BusinessStatuses.Canceled, status);
         Assert.Equal(5, credits);
+    }
+
+    /// <summary>
+    /// The expiry job declines a pending appointment that has started while the coach approves it.
+    /// Before the lock the job, having read "Pending", put "Declined" over the approval, and the
+    /// credit the approval took stayed taken.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Expiry_job_does_not_decline_an_appointment_approved_meanwhile()
+    {
+        await WarmUp();
+        var seeded = Seed(credits: 4, BusinessStatuses.Pending, start: DateTimeOffset.UtcNow.AddMinutes(-5));
+        var refunds = new StrongBox<int>();
+        var turn = new SaveTurn();
+
+        var errors = await Race(
+            Approve(seeded.AppointmentId, new OrderedAppointmentSave(turn, first: true), refunds),
+            Later(DeclineExpired(new OrderedAppointmentSave(turn, first: false))));
+
+        var (credits, status, _) = Read(seeded);
+
+        Assert.True(status == BusinessStatuses.Approved && credits == 3,
+            $"status {status}, credits {credits}; expected Approved with the credit taken. Sides: {Describe(errors)}");
+        Assert.All(errors, Assert.Null);
+    }
+
+    /// <summary>
+    /// The expiry job declines a pending cancelation request of a started appointment while the coach
+    /// approves it. Before the lock the job, having read "Pending", left the request "Declined"
+    /// although the appointment was canceled and the credit given back.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Expiry_job_does_not_decline_a_cancelation_request_approved_meanwhile()
+    {
+        await WarmUp();
+        var seeded = Seed(credits: 4, start: DateTimeOffset.UtcNow.AddMinutes(-5));
+        var refunds = new StrongBox<int>();
+        var turn = new SaveTurn();
+
+        var errors = await Race(
+            ApproveRequest(seeded.FirstRequestId,
+                new OrderedAppointmentSave(turn, first: true, typeof(AppointmentRequest)), refunds),
+            Later(DeclineExpired(new OrderedAppointmentSave(turn, first: false, typeof(AppointmentRequest)))));
+
+        var (credits, status, requests) = Read(seeded);
+
+        Assert.True(requests[0] == BusinessStatuses.Approved && status == BusinessStatuses.Canceled && credits == 5,
+            $"request {requests[0]}, appointment {status}, credits {credits}, refunds {refunds.Value}; expected the " +
+            $"request Approved, the appointment Canceled and 5 credits. Sides: {Describe(errors)}");
+        Assert.Equal(1, refunds.Value);
+        Assert.All(errors, Assert.Null);
     }
 }
