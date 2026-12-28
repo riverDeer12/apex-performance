@@ -39,6 +39,10 @@ public class DeclineAppointmentEndpoint : EndpointWithoutRequest<DeclineAppointm
     {
         var appointmentId = Route<Guid>("id", isRequired: true);
 
+        // Status and credits in one transaction, under the appointment's lock, decided on what is
+        // read after it (see AppointmentLock).
+        await using var transaction = await AppointmentLock.BeginAsync(_context, appointmentId, cancellationToken);
+
         var appointment =
             await _context.Appointments
                 .Include(appointment => appointment.Clients)
@@ -81,6 +85,10 @@ public class DeclineAppointmentEndpoint : EndpointWithoutRequest<DeclineAppointm
         if (AppointmentStatusChanges.RefundsCredits(previousStatus))
             await Resolve<IClientService>().AddClientsCredits(clients, 1, cancellationToken);
 
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+
+        // The email only once the change is committed.
         _emailService.SendAppointmentStatus(clients, appointment, appointment.TimeSlot);
 
         await SendAsync(
