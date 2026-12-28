@@ -401,7 +401,7 @@ odbijaju miješanje (`NotValid`). Postojeće dodjele i termini se ne mijenjaju, 
 **Krediti (paket treninga)**: `Client.Credits` je broj preostalih treninga. Postavlja ga
 administrator/trener kroz `PUT api/clients/{id}`; odobravanje termina skida 1 kredit po klijentu
 (`ClientService.RemoveClientsCredits`). Pri 1 preostalom kreditu šalje se e-mail
-`LowCreditsAlertEmail`, pri 0 `NoCreditsEmail`, uz push `package_reminder` (`PackageReminderJob`).
+`LowCreditsAlertEmail` (`ClientService.NotifyLowCredits`, nakon spremanja odnosno commita), pri 0 `NoCreditsEmail`, uz push `package_reminder` (`PackageReminderJob`).
 `ClientPackage` računa "odrađeno ovaj mjesec" za početni ekran aplikacija.
 
 **Zaključan klijent (potrošen paket)**: `ClientLock.IsLocked` – klijent s individualnim treninzima
@@ -610,8 +610,9 @@ status zahtjeva te odlučuje (`AppointmentStatusChanges`). Lock se uzima prije t
 Clients temporal tablice: transakcija otvorena prije čekanja ne bi smjela spremiti termin koji je prvi zahtjev
 upravo promijenio. Status, krediti (`AddClientsCredits`/`RemoveClientsCredits`) i audit log (`SaveChangesAsync`)
 commitaju se zajedno; greška usred toka (provjereno za pad povrata kredita) ne ostavlja ništa napola promijenjeno.
-Hangfire poslovi, push i e-mail o statusu idu nakon commita – osim e-maila i pusha o niskom stanju kredita, koje
-`RemoveClientsCredits` šalje sam, prije commita (otvoreno). Drugi zahtjev za isti termin čeka i zatim vidi novo
+Hangfire poslovi, push i e-mailovi idu nakon commita. `RemoveClientsCredits` više sam ne obavještava: vraća
+klijente kojima je ostao jedan kredit, a `NotifyLowCredits` im šalje e-mail i push o niskom stanju – u
+`ApproveAppointment` nakon commita, u ostalim tokovima (bez transakcije) odmah nakon spremanja kredita. Drugi zahtjev za isti termin čeka i zatim vidi novo
 stanje: ponovno odobrenje istog zahtjeva i izravno otkazivanje otkazanog termina vraćaju `AlreadyChanged`, drugi
 zahtjev za već otkazan termin označi se odobrenim bez povrata, pokretanje otkazanog termina se odbija, a odobreni
 zahtjev se više ne može odbiti. Na bazi koja nije relacijska (InMemory u testima) nema transakcije ni
@@ -1335,7 +1336,7 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `PasswordHashingTests.cs` | PBKDF2 hash sa solju (stane u stupac), prepoznavanje starog SHA-512 hasha i prelazak na novi pri prijavi, pogrešna lozinka ne mijenja hash, žig linka se mijenja s novim hashem; najmanje 8 znakova (`1003`) u `CreateUserValidator` i `ResetPasswordValidator` |
 | `NutritionAccessTests.cs` | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata samo za SA, Admin i Coach |
 | `CancelationRequestCreditsTests.cs` | Odobrenje zahtjeva za otkazivanje vraća samo uzete kredite i ništa za već otkazan ili odbijen termin (InMemory) |
-| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje zahtjeva dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje – kredit vraćen točno jednom; pokretanje i otkazivanje te odobrenje i otkazivanje istovremeno, za oba redoslijeda spremanja (konačni status i krediti; nakon pokretanja i otkazivanja ponovno otkazivanje ne vraća kredit); odobreni zahtjev se ne može odbiti; `DeclineExpiredRequestsJob` ne odbija termin ni zahtjev za otkazivanje odobren u međuvremenu; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Odbijanje termina (`decline`) nema vlastiti test utrke. Bez `APEX_TEST_SQLSERVER` preskočeno |
+| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje zahtjeva dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje – kredit vraćen točno jednom; pokretanje i otkazivanje te odobrenje i otkazivanje istovremeno, za oba redoslijeda spremanja (konačni status i krediti; nakon pokretanja i otkazivanja ponovno otkazivanje ne vraća kredit); odobreni zahtjev se ne može odbiti; neuspjela naplata kredita ne šalje e-mail o niskom stanju, a uspješna ga šalje jednom; `DeclineExpiredRequestsJob` ne odbija termin ni zahtjev za otkazivanje odobren u međuvremenu; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Odbijanje termina (`decline`) nema vlastiti test utrke. Bez `APEX_TEST_SQLSERVER` preskočeno |
 | `ShopInternalRulesTests.cs` | `ShopPromo` (`Normalize`, `UnitDiscount` postotak/iznos, zaokruživanje, kod za neke proizvode, `ClientUnitDiscount`), `ShopVisitPaths` (`Normalize`, `IsEvent`), `ShopOrders` (`DiscountLabel`, `ToResponse`) |
 
 Pokretanje iz korijena repozitorija:

@@ -31,7 +31,21 @@ public class RecordingProxy<T> : DispatchProxy where T : class
             return null;
         if (returnType == typeof(Task))
             return Task.CompletedTask;
+        if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Task<>))
+            return FromResult(returnType.GetGenericArguments()[0]);
 
         return returnType.IsValueType ? Activator.CreateInstance(returnType) : null;
+    }
+
+    /// <summary>A finished task of the type's default: an empty list for a list, so awaiting callers go on.</summary>
+    private static object FromResult(Type resultType)
+    {
+        var result = resultType.IsValueType ? Activator.CreateInstance(resultType)
+            : resultType.IsGenericType && resultType.GetGenericTypeDefinition() == typeof(List<>)
+                ? Activator.CreateInstance(resultType)
+                : null;
+
+        return typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(resultType)
+            .Invoke(null, [result])!;
     }
 }

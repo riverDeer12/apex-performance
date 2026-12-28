@@ -376,11 +376,12 @@ public class AppointmentConcurrencyTests
         await endpoint.HandleAsync(CancellationToken.None);
     };
 
-    private Func<Task> Approve(Guid appointmentId, IInterceptor interceptor, StrongBox<int> refunds) => async () =>
+    private Func<Task> Approve(Guid appointmentId, IInterceptor interceptor, StrongBox<int> refunds,
+        IEmailService? clientEmail = null) => async () =>
     {
         await using var context = _db.Create(interceptor);
         var endpoint = Factory.Create<ApproveAppointmentEndpoint>(Http(appointmentId), context, Email(),
-            CountingClientService.Wrap(new ClientService(context, Email()), refunds),
+            CountingClientService.Wrap(new ClientService(context, clientEmail ?? Email()), refunds),
             new AppointmentService(context, Email()));
         await endpoint.HandleAsync(CancellationToken.None);
     };
@@ -408,6 +409,19 @@ public class AppointmentConcurrencyTests
         await using var context = _db.Create(interceptor);
         await new DeclineExpiredRequestsJob(context, NullLogger<DeclineExpiredRequestsJob>.Instance).Run();
     };
+
+    /// <summary>Fails the save that takes the clients' credits.</summary>
+    private sealed class FailCreditsSave : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<Client>().Any(x => x.State == EntityState.Modified))
+                throw new InvalidOperationException("Credits not saved (test).");
+
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+    }
 
     private static bool _warm;
 
@@ -723,5 +737,45 @@ public class AppointmentConcurrencyTests
             $"request Approved, the appointment Canceled and 5 credits. Sides: {Describe(errors)}");
         Assert.Equal(1, refunds.Value);
         Assert.All(errors, Assert.Null);
+    }
+
+    /// <summary>
+    /// Approving takes the credit; when that fails nothing is committed, so the client is not told
+    /// they have one credit left. Before, the low credits email went out before the credits were saved.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Failing_credit_charge_sends_no_low_credits_email_and_leaves_the_appointment_pending()
+    {
+        await WarmUp();
+        var seeded = Seed(credits: 2, BusinessStatuses.Pending);
+        var (email, recorder) = RecordingProxy<IEmailService>.Create();
+
+        var errors = await Race(Approve(seeded.AppointmentId, new FailCreditsSave(), new StrongBox<int>(), email));
+
+        var (credits, status, _) = Read(seeded);
+
+        Assert.NotNull(errors[0]);
+        Assert.Equal(BusinessStatuses.Pending, status);
+        Assert.Equal(2, credits);
+        Assert.DoesNotContain(recorder.Calls, call => call.Method == nameof(IEmailService.SendLowCreditsAlertEmail));
+    }
+
+    [SqlServerFact]
+    public async Task Approval_down_to_the_last_credit_sends_the_low_credits_email_once()
+    {
+        await WarmUp();
+        var seeded = Seed(credits: 2, BusinessStatuses.Pending);
+        var (email, recorder) = RecordingProxy<IEmailService>.Create();
+        using var alone = new Barrier(1);
+
+        var errors = await Race(Approve(seeded.AppointmentId, new MeetBeforeAppointmentSave(alone),
+            new StrongBox<int>(), email));
+
+        var (credits, status, _) = Read(seeded);
+
+        Assert.All(errors, Assert.Null);
+        Assert.Equal(BusinessStatuses.Approved, status);
+        Assert.Equal(1, credits);
+        Assert.Single(recorder.Calls, call => call.Method == nameof(IEmailService.SendLowCreditsAlertEmail));
     }
 }

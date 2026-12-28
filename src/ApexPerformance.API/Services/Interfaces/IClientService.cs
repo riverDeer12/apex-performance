@@ -19,8 +19,15 @@ public interface IClientService
     /// <param name="clients"></param>
     /// <param name="amount"></param>
     /// <param name="cancellationToken"></param>
-    /// <returns></returns>
-    Task RemoveClientsCredits(List<Client> clients, int amount, CancellationToken cancellationToken);
+    /// <returns>The clients left with one credit: pass them to <see cref="NotifyLowCredits"/> once the
+    /// change is committed.</returns>
+    Task<List<Client>> RemoveClientsCredits(List<Client> clients, int amount, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The low credits email and push to the clients <see cref="RemoveClientsCredits"/> returned.
+    /// Call it after the transaction is committed, so nobody is told about credits that were not taken.
+    /// </summary>
+    void NotifyLowCredits(List<Client> lowCreditClients);
     
     /// <summary>
     /// Get clients by appointment id parameter.

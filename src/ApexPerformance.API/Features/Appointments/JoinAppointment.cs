@@ -97,7 +97,10 @@ public class JoinAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
 
-        await _clientService.RemoveClientsCredits([appointmentRequest.Client], 1, cancellationToken);
+        var lowCreditClients =
+            await _clientService.RemoveClientsCredits([appointmentRequest.Client], 1, cancellationToken);
+
+        _clientService.NotifyLowCredits(lowCreditClients);
 
         // Usually already scheduled; the reminder goes to all clients the appointment has then.
         AppointmentReminderJob.Schedule(appointment.Id, appointment.AppointmentStatus.Name, appointment.StartTime,

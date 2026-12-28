@@ -148,7 +148,7 @@ public class CreateAppointmentEndpoint : Endpoint<CreateAppointmentRequest, Stat
         await _appointmentService.UpdateCoaches(coaches, appointment, cancellationToken);
 
         if (appointment.AppointmentStatus.Name == BusinessStatuses.Approved)
-            await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
+            _clientService.NotifyLowCredits(await _clientService.RemoveClientsCredits(clients, 1, cancellationToken));
 
         AppointmentReminderJob.Schedule(appointment.Id, appointment.AppointmentStatus.Name, appointment.StartTime,
             Logger);
@@ -204,7 +204,9 @@ public class CreateAppointmentEndpoint : Endpoint<CreateAppointmentRequest, Stat
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
 
-        await _clientService.RemoveClientsCredits(newClients, 1, cancellationToken);
+        var lowCreditClients = await _clientService.RemoveClientsCredits(newClients, 1, cancellationToken);
+
+        _clientService.NotifyLowCredits(lowCreditClients);
 
         // Usually already scheduled; the reminder goes to all clients the appointment has then.
         AppointmentReminderJob.Schedule(existingAppointment.Id, existingAppointment.AppointmentStatus.Name,

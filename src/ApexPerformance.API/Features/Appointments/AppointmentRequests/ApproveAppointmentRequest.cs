@@ -128,7 +128,9 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
         
         var clients = new List<Client>{client};
 
-        await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
+        var lowCreditClients = await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
+
+        _clientService.NotifyLowCredits(lowCreditClients);
 
         // Usually already scheduled; the reminder goes to all clients the appointment has then.
         AppointmentReminderJob.Schedule(appointment.Id, appointment.AppointmentStatus.Name, appointment.StartTime,
