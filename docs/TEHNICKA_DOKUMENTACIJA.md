@@ -599,6 +599,20 @@ skida kredite i šalje e-mail/push klijentima.
 | POST | `api/appointment-requests/approve/{id}` | SA, Admin, Coach |
 | POST | `api/appointment-requests/decline/{id}` | SA, Admin, Coach |
 
+**Otkazivanje i povrat kredita jedno po jedno (`Utilities/AppointmentLock.cs`).** Tokovi koji termin
+otkazuju ili odbijaju i vraćaju kredit su `POST api/appointments/cancel/{id}`, `POST api/appointments/decline/{id}`
+i `POST api/appointment-requests/approve/{id}` za zahtjev za otkazivanje. Svaki prvo otvara transakciju i uzima
+SQL Server application lock `appointment-<id>` (`sp_getapplock`, Exclusive, vlasnik transakcija, čeka najviše
+15 s; ako ga ne dobije, baca grešku i ništa ne mijenja). Tek zatim čita termin, klijente i status zahtjeva i
+odlučuje (`AppointmentStatusChanges`). Status zahtjeva, status termina, krediti (`AddClientsCredits`) i audit
+log (`SaveChangesAsync`) commitaju se zajedno, pa greška usred toka ne ostavlja ništa napola promijenjeno.
+E-mail, push i Hangfire poslovi idu tek nakon commita. Drugi istovremeni zahtjev čeka zaključavanje i nakon
+toga vidi novo stanje: ponovno odobrenje istog zahtjeva vraća `AlreadyChanged`, a drugi zahtjev za već otkazan
+termin označi se odobrenim bez povrata kredita. Izravno otkazivanje otkazanog termina vraća `AlreadyChanged`.
+Prije toga su dva istovremena otkazivanja (npr. dvostruki klik ili trener i zahtjev klijenta) oba pročitala
+„Approved” i oba vratila kredit. Na bazi koja nije relacijska (InMemory u testima) nema ni transakcije ni
+zaključavanja. Pridruživanje (JoinRequest), odobravanje i pokretanje termina još ne koriste ovo zaključavanje.
+
 **AppointmentStatuses, AppointmentTypes, AppointmentLocations**:
 
 | Metoda | Ruta | Pristup |
@@ -1314,6 +1328,8 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `RecordingProxy.cs` | Pomoćna klasa: lažna implementacija bilo kojeg sučelja (npr. `IEmailService`) bez mock paketa |
 | `PasswordHashingTests.cs` | PBKDF2 hash sa solju (stane u stupac), prepoznavanje starog SHA-512 hasha i prelazak na novi pri prijavi, pogrešna lozinka ne mijenja hash, žig linka se mijenja s novim hashem; najmanje 8 znakova (`1003`) u `CreateUserValidator` i `ResetPasswordValidator` |
 | `NutritionAccessTests.cs` | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata samo za SA, Admin i Coach |
+| `CancelationRequestCreditsTests.cs` | Odobrenje zahtjeva za otkazivanje vraća samo uzete kredite i ništa za već otkazan ili odbijen termin (InMemory) |
+| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje istovremeno – kredit se vraća točno jednom; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Bez `APEX_TEST_SQLSERVER` preskočeno |
 | `ShopInternalRulesTests.cs` | `ShopPromo` (`Normalize`, `UnitDiscount` postotak/iznos, zaokruživanje, kod za neke proizvode, `ClientUnitDiscount`), `ShopVisitPaths` (`Normalize`, `IsEvent`), `ShopOrders` (`DiscountLabel`, `ToResponse`) |
 
 Pokretanje iz korijena repozitorija:
@@ -1323,6 +1339,17 @@ dotnet test tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj
 ```
 
 10. 12. 2026.: 370 testova, svi prolaze.
+
+**Testovi na SQL Serveru** (`AppointmentConcurrencyTests`, atribut `[SqlServerFact]`) rade samo kad varijabla
+`APEX_TEST_SQLSERVER` sadrži connection string do SQL Servera namijenjenog testovima. Bez nje su prijavljeni kao
+preskočeni (deploy runner je nema, pa ne pada i ne dira baze). Test sam stvara bazu `ApexRaceTest_<guid>`
+(`EnsureCreated`), koja god da je baza u connection stringu, i na kraju je briše. Nikad ga ne usmjeravati na
+server testne ili produkcijske baze aplikacije. Lokalno, npr. s jednokratnim kontejnerom:
+
+```bash
+docker run -d --name apex-race-sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=<jednokratna lozinka>" -p 14333:1433 mcr.microsoft.com/mssql/server:2022-latest
+APEX_TEST_SQLSERVER="Server=localhost,14333;User Id=sa;Password=<jednokratna lozinka>;TrustServerCertificate=True" dotnet test tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj --filter AppointmentConcurrencyTests
+```
 
 Deploy workflowi (test i produkcija) pokreću testove prije publisha; ako neki padne, deploy se ne
 radi. Endpointi se testiraju bez servera preko `Factory.Create<T>(...)`

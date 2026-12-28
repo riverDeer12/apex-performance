@@ -43,6 +43,10 @@ public class CancelAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
     {
         var appointmentId = Route<Guid>("id", isRequired: true);
 
+        // Status and credits in one transaction, under the appointment's lock, decided on what is
+        // read after it (see AppointmentLock).
+        await using var transaction = await AppointmentLock.BeginAsync(_context, appointmentId, cancellationToken);
+
         var appointment =
             await _context.Appointments
                 .Include(appointment => appointment.Clients)
@@ -85,6 +89,10 @@ public class CancelAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
         if (AppointmentStatusChanges.RefundsCredits(previousStatus))
             await _clientService.AddClientsCredits(appointmentClients, 1, cancellationToken);
 
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+
+        // Notifications only once the change is committed.
         var appointmentClientsIds = appointmentClients.Select(x => x.Id).ToList();
         
         BackgroundJob.Enqueue(() =>

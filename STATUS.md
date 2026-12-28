@@ -9,14 +9,16 @@
 - **Zadnje ažurirano:** 2026-12-28
 
 ## Zadnje isporučeno
+- 2026-12-28 Otkazivanje termina: odobrenje zahtjeva za otkazivanje, izravno otkazivanje i odbijanje rade pod zaključavanjem termina u jednoj transakciji, pa se kredit više ne može vratiti dvaput; testovi na pravom SQL Serveru (na testu, čeka odobrenje za produkciju)
 - 2026-12-28 Bruno kolekcija: prijavni podaci i tokeni su tajne varijable okruženja (na testu, čeka pregled vlasnika)
 - 2026-12-27 Potpis starijih treninga (pokrenuo, završio, označio odrađenim) popunjen iz povijesti tablice Trainings pri pokretanju
 - 2026-12-25 Podsjetnik i Live Activity sesije: „Završi sesiju (N)” (iOS 1.27+ dobiva kategoriju sesije, starije verzije ostaju kao prije)
 - 2026-12-23 Pregled prije generiranja rasporeda (GET next-week/preview); generiranje više ne radi termine iz neaktivnih ponavljajućih termina
 - 2026-12-23 Live Activity: trening pokrenut pa obrisan prije nego što se iPhone javio više ne ostaje na zaključanom zaslonu klijenta
-- 2026-12-23 Potpis na treningu: API sprema tko je trening pokrenuo, završio i označio odrađenim i vraća ga u popisu treninga (klijent vidi samo ime trenera, ostale kao „Studio”); migracija Training signature
 
 ## Čeka
+- Otkazivanje termina pod zaključavanjem: na produkciju tek uz izričito odobrenje vlasnika (dotad samo na testu).
+- Popisano, nije popravljeno: pridruživanje (JoinRequest) bez transakcije i zaključavanja; krediti se mijenjaju bez zaštite od istovremene promjene i mogu u minus; odobravanje i pokretanje termina bez zaključavanja.
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).
 - Google Play: novi podaci za prijavu recenzenata (demo trener i klijent umjesto superadmina) na pregledu kod Googlea.
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).
