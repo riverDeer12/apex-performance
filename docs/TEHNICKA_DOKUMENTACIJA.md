@@ -107,6 +107,10 @@ Ostalo u korijenu repozitorija: `ApexPerformanceCollection/` (Bruno `.bru` kolek
 domenama) i `docs/` (API dokumentacija za klijentske aplikacije). Deploy rade GitHub Actions
 workflowi u `.github/workflows/`.
 
+Bruno kolekcija ne sadrži prijavne podatke: `apiToken`, `loginUsername`, `loginPassword`, `boxNowClientId`,
+`boxNowClientSecret` i `boxNowToken` su tajne varijable okruženja (`vars:secret`). Vrijednosti se upisuju u Brunu
+pod Environments i ostaju samo na računalu; u `.bru` datoteke se ne upisuju.
+
 ---
 
 ## 2. Arhitektura
