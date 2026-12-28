@@ -85,8 +85,7 @@ public class DeclineAppointmentEndpoint : EndpointWithoutRequest<DeclineAppointm
         if (AppointmentStatusChanges.RefundsCredits(previousStatus))
             await Resolve<IClientService>().AddClientsCredits(clients, 1, cancellationToken);
 
-        if (transaction is not null)
-            await transaction.CommitAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         // The email only once the change is committed.
         _emailService.SendAppointmentStatus(clients, appointment, appointment.TimeSlot);

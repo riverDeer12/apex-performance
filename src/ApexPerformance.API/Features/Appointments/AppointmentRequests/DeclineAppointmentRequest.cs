@@ -1,5 +1,6 @@
 using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
+using ApexPerformance.API.Utilities;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,20 @@ public class DeclineAppointmentRequestEndpoint : EndpointWithoutRequest<DeclineA
     {
         var appointmentRequestId = Route<Guid>("id", isRequired: true);
 
+        // Under the lock of the request's appointment, like approving it (see AppointmentLock): the
+        // status is read after the lock, so a request approved meanwhile is not declined.
+        var appointmentId = await _context.AppointmentRequests
+            .AsNoTracking()
+            .Where(x => x.Id == appointmentRequestId)
+            .Select(x => (Guid?)x.AppointmentId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (appointmentId is null)
+            ThrowError(ErrorCodes.NotFound);
+
+        await using var transaction =
+            await AppointmentLock.BeginAsync(_context, appointmentId.Value, cancellationToken);
+
         var appointmentRequest = await _context.AppointmentRequests
             .Include(appointmentRequest => appointmentRequest.AppointmentRequestStatus)
             .FirstOrDefaultAsync(x => x.Id == appointmentRequestId,
@@ -47,6 +62,11 @@ public class DeclineAppointmentRequestEndpoint : EndpointWithoutRequest<DeclineA
         if (requestStatus.Name == declinedStatus.Name)
             ThrowError(ErrorCodes.AlreadyChanged);
 
+        // An approved request already canceled the appointment (or added the client): declining it
+        // afterwards would only make its status wrong.
+        if (requestStatus.Name == BusinessStatuses.Approved)
+            ThrowError(ErrorCodes.AlreadyChanged);
+
         appointmentRequest.AppointmentRequestStatus = declinedStatus;
 
         _context.AppointmentRequests.Update(appointmentRequest);
@@ -55,7 +75,9 @@ public class DeclineAppointmentRequestEndpoint : EndpointWithoutRequest<DeclineA
 
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
-        
+
+        await transaction.CommitAsync(cancellationToken);
+
         await SendAsync(new DeclineAppointmentResponse(appointmentRequest.Id, true), 
             cancellation: cancellationToken);
     }

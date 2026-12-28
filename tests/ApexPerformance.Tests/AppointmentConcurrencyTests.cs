@@ -37,6 +37,16 @@ public sealed class SqlServerFactAttribute : FactAttribute
     }
 }
 
+/// <summary>The <see cref="SqlServerFactAttribute"/> for theories: skipped without <c>APEX_TEST_SQLSERVER</c>.</summary>
+public sealed class SqlServerTheoryAttribute : TheoryAttribute
+{
+    public SqlServerTheoryAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SqlServerFactAttribute.Variable)))
+            Skip = $"{SqlServerFactAttribute.Variable} is not set: no SQL Server for concurrency tests.";
+    }
+}
+
 /// <summary>A throwaway database for one test class, with the lookup rows the appointment flows read.</summary>
 public sealed class RaceDatabase : IDisposable
 {
@@ -197,9 +207,81 @@ public class AppointmentConcurrencyTests
         }
     }
 
+    /// <summary>Where the two sides of an ordered race signal each other.</summary>
+    private sealed class SaveTurn
+    {
+        public readonly ManualResetEventSlim FirstArrived = new();
+        public readonly ManualResetEventSlim SecondArrived = new();
+        public readonly ManualResetEventSlim FirstSaved = new();
+    }
+
+    /// <summary>
+    /// Both sides read the appointment before either saves it; then the side marked first saves
+    /// it before the other. Without the lock that fixes the order of the two saves. With the lock
+    /// the side that got it first doesn't meet the other (it waits for the lock) and goes on after
+    /// a moment; the other then reads what the first committed.
+    /// </summary>
+    private sealed class OrderedAppointmentSave(SaveTurn turn, bool first) : SaveChangesInterceptor
+    {
+        private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+        private bool _held;
+        private bool _signalled;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            var changesAppointment = eventData.Context!.ChangeTracker.Entries<Appointment>()
+                .Any(x => x.State == EntityState.Modified);
+
+            if (changesAppointment && !_held)
+            {
+                _held = true;
+                await Task.Run(() =>
+                {
+                    if (first)
+                    {
+                        turn.FirstArrived.Set();
+                        turn.SecondArrived.Wait(Wait);
+                    }
+                    else
+                    {
+                        turn.SecondArrived.Set();
+                        turn.FirstArrived.Wait(Wait);
+                        turn.FirstSaved.Wait(Wait);
+                    }
+                }, cancellationToken);
+            }
+
+            return result;
+        }
+
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            Signal();
+            return base.SavedChangesAsync(eventData, result, cancellationToken);
+        }
+
+        public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            Signal();
+            return base.SaveChangesFailedAsync(eventData, cancellationToken);
+        }
+
+        private void Signal()
+        {
+            if (first && _held && !_signalled)
+            {
+                _signalled = true;
+                turn.FirstSaved.Set();
+            }
+        }
+    }
+
     private sealed record Seeded(Guid AppointmentId, Guid ClientId, Guid FirstRequestId, Guid SecondRequestId);
 
-    private Seeded Seed(int credits)
+    private Seeded Seed(int credits, string status = BusinessStatuses.Approved)
     {
         using var context = _db.Create();
 
@@ -218,7 +300,7 @@ public class AppointmentConcurrencyTests
             StartTime = DateTimeOffset.UtcNow.AddDays(2),
             EndTime = DateTimeOffset.UtcNow.AddDays(2).AddHours(1),
             AppointmentType = context.AppointmentTypes.Single(),
-            AppointmentStatus = context.AppointmentStatuses.Single(x => x.Name == BusinessStatuses.Approved),
+            AppointmentStatus = context.AppointmentStatuses.Single(x => x.Name == status),
             TimeSlot = new TimeSlot { Id = Guid.NewGuid() },
             Clients = [],
             Coaches = []
@@ -248,25 +330,73 @@ public class AppointmentConcurrencyTests
 
     private static IEmailService Email() => RecordingProxy<IEmailService>.Create().Fake;
 
-    private Func<Task> ApproveRequest(Guid requestId, Barrier barrier, StrongBox<int> refunds) => async () =>
+    private Func<Task> ApproveRequest(Guid requestId, Barrier barrier, StrongBox<int> refunds)
+        => ApproveRequest(requestId, new MeetBeforeAppointmentSave(barrier), refunds);
+
+    private Func<Task> ApproveRequest(Guid requestId, IInterceptor interceptor, StrongBox<int> refunds) => async () =>
     {
-        await using var context = _db.Create(new MeetBeforeAppointmentSave(barrier));
+        await using var context = _db.Create(interceptor);
         var endpoint = Factory.Create<ApproveAppointmentRequestEndpoint>(
             ctx => ctx.Request.RouteValues["id"] = requestId.ToString(),
             context, CountingClientService.Wrap(new ClientService(context, Email()), refunds));
         await endpoint.HandleAsync(CancellationToken.None);
     };
 
-    private Func<Task> CancelDirectly(Guid appointmentId, Barrier barrier, StrongBox<int> refunds) => async () =>
+    private Func<Task> CancelDirectly(Guid appointmentId, Barrier barrier, StrongBox<int> refunds)
+        => CancelDirectly(appointmentId, new MeetBeforeAppointmentSave(barrier), refunds);
+
+    /// <summary>The endpoints resolve the logged-in user (staff) and a logger from the request's services.</summary>
+    private DefaultHttpContext Http(Guid appointmentId)
     {
-        await using var context = _db.Create(new MeetBeforeAppointmentSave(barrier));
-        // The endpoint resolves the logged-in user (staff) from the request's services.
         var http = new DefaultHttpContext();
-        http.AddTestServices(s => s.AddSingleton<ICurrentUserService>(new RaceDatabase.Staff(_db.StaffUserId)));
+        http.AddTestServices(s => s
+            .AddLogging()
+            .AddSingleton<ICurrentUserService>(new RaceDatabase.Staff(_db.StaffUserId)));
         http.Request.RouteValues["id"] = appointmentId.ToString();
+        return http;
+    }
+
+    private Func<Task> CancelDirectly(Guid appointmentId, IInterceptor interceptor, StrongBox<int> refunds) => async () =>
+    {
+        await using var context = _db.Create(interceptor);
+        var http = Http(appointmentId);
         var endpoint = Factory.Create<CancelAppointmentEndpoint>(http,
             context, CountingClientService.Wrap(new ClientService(context, Email()), refunds), Email(),
             RecordingProxy<INotificationService>.Create().Fake);
+        await endpoint.HandleAsync(CancellationToken.None);
+    };
+
+    private Func<Task> Progress(Guid appointmentId, IInterceptor interceptor) => async () =>
+    {
+        await using var context = _db.Create(interceptor);
+        var endpoint = Factory.Create<ProgressAppointmentEndpoint>(Http(appointmentId), context);
+        await endpoint.HandleAsync(CancellationToken.None);
+    };
+
+    private Func<Task> Approve(Guid appointmentId, IInterceptor interceptor, StrongBox<int> refunds) => async () =>
+    {
+        await using var context = _db.Create(interceptor);
+        var endpoint = Factory.Create<ApproveAppointmentEndpoint>(Http(appointmentId), context, Email(),
+            CountingClientService.Wrap(new ClientService(context, Email()), refunds),
+            new AppointmentService(context, Email()));
+        await endpoint.HandleAsync(CancellationToken.None);
+    };
+
+    /// <summary>
+    /// The side that should save second starts a moment later, so with the lock the first one takes
+    /// it first and the second waits for it, then changes the row the first has just committed.
+    /// </summary>
+    private static Func<Task> Later(Func<Task> side) => async () =>
+    {
+        await Task.Delay(300);
+        await side();
+    };
+
+    private Func<Task> DeclineRequest(Guid requestId) => async () =>
+    {
+        await using var context = _db.Create();
+        var endpoint = Factory.Create<DeclineAppointmentRequestEndpoint>(
+            ctx => ctx.Request.RouteValues["id"] = requestId.ToString(), context);
         await endpoint.HandleAsync(CancellationToken.None);
     };
 
@@ -290,6 +420,10 @@ public class AppointmentConcurrencyTests
 
         await Race(ApproveRequest(seeded.FirstRequestId, alone, refunds));
         await Race(CancelDirectly(seeded.AppointmentId, alone, refunds));
+
+        var pending = Seed(credits: 4, BusinessStatuses.Pending);
+        await Race(Approve(pending.AppointmentId, new MeetBeforeAppointmentSave(alone), refunds));
+        await Race(Progress(pending.AppointmentId, new MeetBeforeAppointmentSave(alone)));
 
         _warm = true;
     }
@@ -333,7 +467,9 @@ public class AppointmentConcurrencyTests
            failure.Failures!.Any(x => x.ErrorMessage.Contains(ErrorCodes.AlreadyChanged));
 
     private static string Describe(Exception?[] errors)
-        => string.Join(" | ", errors.Select(e => e is null ? "ok" : $"{e.GetType().Name}: {e.Message}"));
+        => string.Join(" | ", errors.Select(e => e is null
+            ? "ok"
+            : $"{e.GetType().Name}: {e.Message}" + (e.InnerException is { } inner ? $" ({inner.Message})" : "")));
 
     [SqlServerFact]
     public async Task Same_request_approved_twice_at_once_gives_the_credit_back_once()
@@ -430,5 +566,102 @@ public class AppointmentConcurrencyTests
         Assert.Equal(4, credits);
         Assert.Equal(BusinessStatuses.Approved, status);
         Assert.Equal(BusinessStatuses.Pending, requests[0]);
+    }
+
+    /// <summary>
+    /// Starting and cancelling an approved appointment at once, in both orders of their saves. Before
+    /// the lock, a start saved after the cancelation put "InProgress" back over "Canceled", and
+    /// cancelling it again gave the credit back a second time. A start after the cancelation finds
+    /// it canceled; a cancelation after the start cancels the started appointment.
+    /// </summary>
+    [SqlServerTheory]
+    [InlineData("cancel saves first")]
+    [InlineData("start saves first")]
+    public async Task Start_and_cancel_at_once_end_canceled_with_one_refund_even_when_canceled_again(string order)
+    {
+        await WarmUp();
+        var seeded = Seed(credits: 4);
+        var refunds = new StrongBox<int>();
+        var turn = new SaveTurn();
+        var cancelFirst = order == "cancel saves first";
+
+        var cancel = CancelDirectly(seeded.AppointmentId, new OrderedAppointmentSave(turn, first: cancelFirst), refunds);
+        var start = Progress(seeded.AppointmentId, new OrderedAppointmentSave(turn, first: !cancelFirst));
+
+        var errors = cancelFirst ? await Race(cancel, Later(start)) : await Race(Later(cancel), start);
+
+        var (_, statusAfterRace, _) = Read(seeded);
+
+        // Cancelling it again afterwards gives nothing back.
+        using var alone = new Barrier(1);
+        var again = await Race(CancelDirectly(seeded.AppointmentId, alone, refunds));
+
+        var (credits, status, _) = Read(seeded);
+
+        Assert.True(refunds.Value == 1 && credits == 5,
+            $"{order}: refunds {refunds.Value}, credits {credits}, status after the race {statusAfterRace}; " +
+            $"expected one refund and 5 credits. Sides: {Describe(errors)}; again: {Describe(again)}");
+        Assert.Equal(BusinessStatuses.Canceled, statusAfterRace);
+        Assert.Equal(BusinessStatuses.Canceled, status);
+        Assert.True(errors.All(e => e is null || IsAlreadyChanged(e)), Describe(errors));
+        Assert.True(IsAlreadyChanged(again[0]), Describe(again));
+
+        // Canceled after the start: the cancelation went through and gave the credit back itself.
+        if (!cancelFirst)
+            Assert.Null(errors[0]);
+    }
+
+    /// <summary>
+    /// Approving (which takes the credit) and cancelling a pending appointment at once, in both orders
+    /// of their saves. Either way the appointment ends canceled with the credits the client had:
+    /// approved then canceled takes the credit and gives it back; canceled first can't be approved.
+    /// Before the lock the cancelation, deciding on "Pending", gave nothing back for the credit the
+    /// approval had just taken, or the approval put "Approved" back over "Canceled".
+    /// </summary>
+    [SqlServerTheory]
+    [InlineData("approve saves first")]
+    [InlineData("cancel saves first")]
+    public async Task Approve_and_cancel_at_once_end_canceled_with_the_credits_unchanged(string order)
+    {
+        await WarmUp();
+        var seeded = Seed(credits: 4, BusinessStatuses.Pending);
+        var refunds = new StrongBox<int>();
+        var turn = new SaveTurn();
+        var approveFirst = order == "approve saves first";
+
+        var approve = Approve(seeded.AppointmentId, new OrderedAppointmentSave(turn, first: approveFirst), refunds);
+        var cancel = CancelDirectly(seeded.AppointmentId, new OrderedAppointmentSave(turn, first: !approveFirst), refunds);
+
+        var errors = approveFirst ? await Race(approve, Later(cancel)) : await Race(cancel, Later(approve));
+
+        var (credits, status, _) = Read(seeded);
+
+        Assert.True(credits == 4 && status == BusinessStatuses.Canceled,
+            $"{order}: credits {credits}, status {status}, refunds {refunds.Value}; expected 4 credits and " +
+            $"Canceled. Sides: {Describe(errors)}");
+        Assert.True(errors.All(e => e is null || IsAlreadyChanged(e)), Describe(errors));
+
+        // Canceled after the approval: the cancelation went through and gave the taken credit back.
+        if (approveFirst)
+            Assert.True(errors[0] is null && errors[1] is null && refunds.Value == 1, Describe(errors));
+    }
+
+    [SqlServerFact]
+    public async Task Approved_request_is_not_declined_afterwards()
+    {
+        await WarmUp();
+        var seeded = Seed(credits: 4);
+        var refunds = new StrongBox<int>();
+        using var alone = new Barrier(1);
+
+        Assert.All(await Race(ApproveRequest(seeded.FirstRequestId, alone, refunds)), Assert.Null);
+        var declined = await Race(DeclineRequest(seeded.FirstRequestId));
+
+        var (credits, status, requests) = Read(seeded);
+
+        Assert.True(IsAlreadyChanged(declined[0]), Describe(declined));
+        Assert.Equal(BusinessStatuses.Approved, requests[0]);
+        Assert.Equal(BusinessStatuses.Canceled, status);
+        Assert.Equal(5, credits);
     }
 }

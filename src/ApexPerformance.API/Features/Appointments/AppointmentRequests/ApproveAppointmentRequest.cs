@@ -95,8 +95,6 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
         if (appointment is null)
             ThrowError(ErrorCodes.NotFound);
 
-        var appointmentClients = appointment.Clients.Select(x => x.Client).ToList();
-
         switch (appointmentRequest.AppointmentRequestType.Name)
         {
             case BusinessActions.JoinRequest:
@@ -187,8 +185,7 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
 
         await ChangeAppointmentStatusToCanceled(appointment, clients, cancellationToken);
 
-        if (transaction is not null)
-            await transaction.CommitAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private async Task ChangeAppointmentStatusToCanceled(Appointment appointment, List<Client> clients,

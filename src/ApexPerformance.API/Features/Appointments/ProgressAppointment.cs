@@ -36,6 +36,10 @@ public class ProgressAppointmentEndpoint : EndpointWithoutRequest<ProgressAppoin
     {
         var appointmentId = Route<Guid>("id", isRequired: true);
 
+        // Under the appointment's lock and decided on what is read after it: a start saved after a
+        // cancelation put "InProgress" back over "Canceled" (see AppointmentLock).
+        await using var transaction = await AppointmentLock.BeginAsync(_context, appointmentId, cancellationToken);
+
         var appointment =
             await _context.Appointments
                 .Include(appointment => appointment.AppointmentStatus)
@@ -66,6 +70,8 @@ public class ProgressAppointmentEndpoint : EndpointWithoutRequest<ProgressAppoin
 
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
+
+        await transaction.CommitAsync(cancellationToken);
 
         await SendAsync(
             new ProgressAppointmentResponse(appointment.Id, true),
