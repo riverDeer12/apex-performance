@@ -47,6 +47,10 @@ public class ApproveAppointmentEndpoint : EndpointWithoutRequest<ApproveAppointm
     {
         var appointmentId = Route<Guid>("id", isRequired: true);
 
+        // Status and the credits it takes in one transaction, under the appointment's lock, decided on
+        // what is read after it (see AppointmentLock).
+        await using var transaction = await AppointmentLock.BeginAsync(_context, appointmentId, cancellationToken);
+
         var appointment =
             await _context.Appointments
                 .Include(appointment => appointment.Clients)
@@ -76,16 +80,19 @@ public class ApproveAppointmentEndpoint : EndpointWithoutRequest<ApproveAppointm
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
 
-        AppointmentReminderJob.Schedule(appointment.Id, appointment.AppointmentStatus.Name, appointment.StartTime,
-            Logger);
-
         var clients = appointment.Clients.Select(x => x.Client).ToList();
-
-        _emailService.SendAppointmentStatus(clients, appointment, appointment.TimeSlot);
 
         // A taken time slot declines it instead: no credits then.
         if (appointment.AppointmentStatus.Name == BusinessStatuses.Approved)
             await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        // The reminder and the email only once the change is committed.
+        AppointmentReminderJob.Schedule(appointment.Id, appointment.AppointmentStatus.Name, appointment.StartTime,
+            Logger);
+
+        _emailService.SendAppointmentStatus(clients, appointment, appointment.TimeSlot);
 
         await SendAsync(
             new ApproveAppointmentResponse(appointment.Id, true),

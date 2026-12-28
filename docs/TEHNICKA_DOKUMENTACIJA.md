@@ -599,19 +599,23 @@ skida kredite i šalje e-mail/push klijentima.
 | POST | `api/appointment-requests/approve/{id}` | SA, Admin, Coach |
 | POST | `api/appointment-requests/decline/{id}` | SA, Admin, Coach |
 
-**Otkazivanje i povrat kredita jedno po jedno (`Utilities/AppointmentLock.cs`).** Tokovi koji termin
-otkazuju ili odbijaju i vraćaju kredit su `POST api/appointments/cancel/{id}`, `POST api/appointments/decline/{id}`
-i `POST api/appointment-requests/approve/{id}` za zahtjev za otkazivanje. Svaki prvo otvara transakciju i uzima
-SQL Server application lock `appointment-<id>` (`sp_getapplock`, Exclusive, vlasnik transakcija, čeka najviše
-15 s; ako ga ne dobije, baca grešku i ništa ne mijenja). Tek zatim čita termin, klijente i status zahtjeva i
-odlučuje (`AppointmentStatusChanges`). Status zahtjeva, status termina, krediti (`AddClientsCredits`) i audit
-log (`SaveChangesAsync`) commitaju se zajedno, pa greška usred toka ne ostavlja ništa napola promijenjeno.
-E-mail, push i Hangfire poslovi idu tek nakon commita. Drugi istovremeni zahtjev čeka zaključavanje i nakon
-toga vidi novo stanje: ponovno odobrenje istog zahtjeva vraća `AlreadyChanged`, a drugi zahtjev za već otkazan
-termin označi se odobrenim bez povrata kredita. Izravno otkazivanje otkazanog termina vraća `AlreadyChanged`.
-Prije toga su dva istovremena otkazivanja (npr. dvostruki klik ili trener i zahtjev klijenta) oba pročitala
-„Approved” i oba vratila kredit. Na bazi koja nije relacijska (InMemory u testima) nema ni transakcije ni
-zaključavanja. Pridruživanje (JoinRequest), odobravanje i pokretanje termina još ne koriste ovo zaključavanje.
+**Promjene statusa termina jedna po jedna (`Utilities/AppointmentLock.cs`).** Pod istim zaključavanjem rade
+`POST api/appointments/cancel/{id}`, `decline/{id}`, `approve/{id}` i `progress/{id}` te
+`POST api/appointment-requests/approve/{id}` (samo zahtjev za otkazivanje) i `decline/{id}`. Svaki prvo uzima
+SQL Server application lock `appointment-<id>` (`sp_getapplock`, Exclusive, vlasnik je sesija, čeka najviše 15 s;
+ako ga ne dobije, baca grešku i ništa ne mijenja), zatim otvara transakciju i tek onda čita termin, klijente i
+status zahtjeva te odlučuje (`AppointmentStatusChanges`). Lock se uzima prije transakcije jer su Appointments i
+Clients temporal tablice: transakcija otvorena prije čekanja ne bi smjela spremiti termin koji je prvi zahtjev
+upravo promijenio. Status, krediti (`AddClientsCredits`/`RemoveClientsCredits`) i audit log (`SaveChangesAsync`)
+commitaju se zajedno; greška usred toka (provjereno za pad povrata kredita) ne ostavlja ništa napola promijenjeno.
+Hangfire poslovi, push i e-mail o statusu idu nakon commita – osim e-maila i pusha o niskom stanju kredita, koje
+`RemoveClientsCredits` šalje sam, prije commita (otvoreno). Drugi zahtjev za isti termin čeka i zatim vidi novo
+stanje: ponovno odobrenje istog zahtjeva i izravno otkazivanje otkazanog termina vraćaju `AlreadyChanged`, drugi
+zahtjev za već otkazan termin označi se odobrenim bez povrata, pokretanje otkazanog termina se odbija, a odobreni
+zahtjev se više ne može odbiti. Na bazi koja nije relacijska (InMemory u testima) nema transakcije ni
+zaključavanja. Pridruživanje (JoinRequest), `DeclineExpiredRequestsJob` i ostali tokovi koji mijenjaju kredite
+(kreiranje termina, generiranje rasporeda) ne koriste ovo zaključavanje. Lock štiti samo jedan termin: krediti
+istog klijenta mijenjani istovremeno preko dva različita termina i dalje se mogu pregaziti.
 
 **AppointmentStatuses, AppointmentTypes, AppointmentLocations**:
 
@@ -1329,7 +1333,7 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `PasswordHashingTests.cs` | PBKDF2 hash sa solju (stane u stupac), prepoznavanje starog SHA-512 hasha i prelazak na novi pri prijavi, pogrešna lozinka ne mijenja hash, žig linka se mijenja s novim hashem; najmanje 8 znakova (`1003`) u `CreateUserValidator` i `ResetPasswordValidator` |
 | `NutritionAccessTests.cs` | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata samo za SA, Admin i Coach |
 | `CancelationRequestCreditsTests.cs` | Odobrenje zahtjeva za otkazivanje vraća samo uzete kredite i ništa za već otkazan ili odbijen termin (InMemory) |
-| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje istovremeno – kredit se vraća točno jednom; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Bez `APEX_TEST_SQLSERVER` preskočeno |
+| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje zahtjeva dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje – kredit vraćen točno jednom; pokretanje i otkazivanje te odobrenje i otkazivanje istovremeno, za oba redoslijeda spremanja (konačni status i krediti; nakon pokretanja i otkazivanja ponovno otkazivanje ne vraća kredit); odobreni zahtjev se ne može odbiti; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Odbijanje termina (`decline`) nema vlastiti test utrke. Bez `APEX_TEST_SQLSERVER` preskočeno |
 | `ShopInternalRulesTests.cs` | `ShopPromo` (`Normalize`, `UnitDiscount` postotak/iznos, zaokruživanje, kod za neke proizvode, `ClientUnitDiscount`), `ShopVisitPaths` (`Normalize`, `IsEvent`), `ShopOrders` (`DiscountLabel`, `ToResponse`) |
 
 Pokretanje iz korijena repozitorija:
@@ -1340,9 +1344,10 @@ dotnet test tests/ApexPerformance.Tests/ApexPerformance.Tests.csproj
 
 10. 12. 2026.: 370 testova, svi prolaze.
 
-**Testovi na SQL Serveru** (`AppointmentConcurrencyTests`, atribut `[SqlServerFact]`) rade samo kad varijabla
+**Testovi na SQL Serveru** (`AppointmentConcurrencyTests`, atributi `[SqlServerFact]` i `[SqlServerTheory]`) rade samo kad varijabla
 `APEX_TEST_SQLSERVER` sadrži connection string do SQL Servera namijenjenog testovima. Bez nje su prijavljeni kao
-preskočeni (deploy runner je nema, pa ne pada i ne dira baze). Test sam stvara bazu `ApexRaceTest_<guid>`
+preskočeni (deploy runner je nema, pa ne pada i ne dira baze – ali ih tada ni ne provjerava; preskočen test nije
+prolaz). Test sam stvara bazu `ApexRaceTest_<guid>`
 (`EnsureCreated`), koja god da je baza u connection stringu, i na kraju je briše. Nikad ga ne usmjeravati na
 server testne ili produkcijske baze aplikacije. Lokalno, npr. s jednokratnim kontejnerom:
 

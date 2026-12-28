@@ -89,8 +89,7 @@ public class CancelAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
         if (AppointmentStatusChanges.RefundsCredits(previousStatus))
             await _clientService.AddClientsCredits(appointmentClients, 1, cancellationToken);
 
-        if (transaction is not null)
-            await transaction.CommitAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         // Notifications only once the change is committed.
         var appointmentClientsIds = appointmentClients.Select(x => x.Id).ToList();
