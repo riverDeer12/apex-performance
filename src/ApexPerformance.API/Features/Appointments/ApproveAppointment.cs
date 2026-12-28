@@ -83,12 +83,15 @@ public class ApproveAppointmentEndpoint : EndpointWithoutRequest<ApproveAppointm
         var clients = appointment.Clients.Select(x => x.Client).ToList();
 
         // A taken time slot declines it instead: no credits then.
-        if (appointment.AppointmentStatus.Name == BusinessStatuses.Approved)
-            await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
+        var lowCreditClients = appointment.AppointmentStatus.Name == BusinessStatuses.Approved
+            ? await _clientService.RemoveClientsCredits(clients, 1, cancellationToken)
+            : [];
 
         await transaction.CommitAsync(cancellationToken);
 
-        // The reminder and the email only once the change is committed.
+        // The low credits notice, the reminder and the email only once the change is committed.
+        _clientService.NotifyLowCredits(lowCreditClients);
+
         AppointmentReminderJob.Schedule(appointment.Id, appointment.AppointmentStatus.Name, appointment.StartTime,
             Logger);
 

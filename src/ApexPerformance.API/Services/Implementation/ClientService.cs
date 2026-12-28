@@ -34,19 +34,17 @@ public class ClientService : IClientService
             throw new Exception(ErrorCodes.SavingError);
     }
 
-    public async Task RemoveClientsCredits(List<Client> clients, int amount, CancellationToken cancellationToken)
+    public async Task<List<Client>> RemoveClientsCredits(List<Client> clients, int amount,
+        CancellationToken cancellationToken)
     {
-        var lowCreditsUserIds = new List<Guid>();
+        var lowCreditClients = new List<Client>();
 
         foreach (var client in clients)
         {
             client.Credits -= amount;
             
             if (client.Credits == 1)
-            {
-                _emailService.SendLowCreditsAlertEmail(client);
-                lowCreditsUserIds.Add(client.UserId);
-            }
+                lowCreditClients.Add(client);
         }
 
         _context.Clients.UpdateRange(clients);
@@ -56,8 +54,17 @@ public class ClientService : IClientService
         if (result == 0)
             throw new Exception(ErrorCodes.SavingError);
 
-        // The same reminder as the email as a push, once the credits are saved.
-        foreach (var userId in lowCreditsUserIds.Distinct())
+        // Not told here: in a transaction the credits are not committed yet (see NotifyLowCredits).
+        return lowCreditClients;
+    }
+
+    public void NotifyLowCredits(List<Client> lowCreditClients)
+    {
+        foreach (var client in lowCreditClients)
+            _emailService.SendLowCreditsAlertEmail(client);
+
+        // The same reminder as the email as a push.
+        foreach (var userId in lowCreditClients.Select(x => x.UserId).Distinct())
             PackageReminderJob.Enqueue(userId, 1);
     }
 

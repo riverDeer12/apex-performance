@@ -5,8 +5,8 @@
 - **Projekt:** Apex Performance – API (backend)
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
-- **Verzija:** production = test (23. 12. 2026.)
-- **Zadnje ažurirano:** 2026-12-28
+- **Verzija:** production 29. 12. 2026. (test ima i potpis starijih treninga, 8500552)
+- **Zadnje ažurirano:** 2026-12-29
 
 ## Zadnje isporučeno
 - 2026-12-29 Termini: otkazivanje, odbijanje, odobravanje, pokretanje, odgovor na zahtjev za otkazivanje i posao isteklih zahtjeva rade pod zaključavanjem termina u jednoj transakciji, obavijest o niskom stanju kredita tek nakon commita; utrke provjerene na lokalnom SQL Serveru
@@ -17,8 +17,8 @@
 - 2026-12-23 Potpis na treningu: API sprema tko je trening pokrenuo, završio i označio odrađenim i vraća ga u popisu treninga (klijent vidi samo ime trenera, ostale kao „Studio”); migracija Training signature
 
 ## Čeka
-- Zaključavanje termina: na testu (posao isteklih zahtjeva čeka pregled); na produkciju tek uz izričito odobrenje vlasnika. Nije provjereno ručno na test API-ju ni na deploy runneru (SQL testovi se tamo preskaču).
-- Popisano, nije popravljeno: pridruživanje (JoinRequest) bez zaključavanja; e-mail i push o niskom stanju kredita šalju se prije commita; krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus.
+- Zaključavanje termina: na produkciji od 29. 12. (odobrio vlasnik). Nije ručno isprobano na test API-ju; SQL testovi utrka na deploy runneru se preskaču.
+- Popisano, nije popravljeno: pridruživanje (JoinRequest) bez zaključavanja; krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus.
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).
 - Google Play: novi podaci za prijavu recenzenata (demo trener i klijent umjesto superadmina) na pregledu kod Googlea.
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).

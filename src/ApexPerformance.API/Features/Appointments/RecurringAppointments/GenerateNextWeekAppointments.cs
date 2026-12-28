@@ -96,7 +96,9 @@ public class GenerateNextWeekAppointmentsEndpoint : EndpointWithoutRequest<int>
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
 
-        await _clientService.RemoveClientsCredits(removeCreditClients, 1, cancellationToken);
+        var lowCreditClients = await _clientService.RemoveClientsCredits(removeCreditClients, 1, cancellationToken);
+
+        _clientService.NotifyLowCredits(lowCreditClients);
 
         foreach (var appointment in nextWeekAppointments)
             AppointmentReminderJob.Schedule(appointment.Id, BusinessStatuses.Approved, appointment.StartTime, Logger);
