@@ -5,21 +5,20 @@
 - **Projekt:** Apex Performance – API (backend)
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
-- **Verzija:** production 29. 12. 2026.; test ima i potpis starijih treninga (8500552) i pridruživanje pod zaključavanjem
+- **Verzija:** production 29. 12. 2026.; test ima i potpis starijih treninga (8500552) i kredite bez minusa
 - **Zadnje ažurirano:** 2026-12-29
 
 ## Zadnje isporučeno
-- 2026-12-29 Pridruživanje terminu (join i odobrenje zahtjeva) pod zaključavanjem termina u jednoj transakciji; odbijeni zahtjev za pridruživanje ne može se odobriti (na testu)
+- 2026-12-29 Krediti: računaju se od stanja u bazi pod zaključavanjem klijenta (ne pregaze se preko dva termina) i nikad ne idu u minus (greška 1306) (na testu)
+- 2026-12-29 Pridruživanje terminu (join i odobrenje zahtjeva) pod zaključavanjem termina u jednoj transakciji; odbijeni zahtjev za pridruživanje ne može se odobriti (na produkciji)
 - 2026-12-28 Termini: otkazivanje, odbijanje, odobravanje, pokretanje, odgovor na zahtjev za otkazivanje i posao isteklih zahtjeva rade pod zaključavanjem termina u jednoj transakciji, obavijest o niskom stanju kredita tek nakon commita; utrke provjerene na lokalnom SQL Serveru (na produkciji od 29. 12.)
 - 2026-12-28 Bruno kolekcija: prijavni podaci i tokeni su tajne varijable okruženja
 - 2026-12-27 Potpis starijih treninga (pokrenuo, završio, označio odrađenim) popunjen iz povijesti tablice Trainings pri pokretanju
 - 2026-12-25 Podsjetnik i Live Activity sesije: „Završi sesiju (N)” (iOS 1.27+ dobiva kategoriju sesije, starije verzije ostaju kao prije)
-- 2026-12-23 Pregled prije generiranja rasporeda (GET next-week/preview); generiranje više ne radi termine iz neaktivnih ponavljajućih termina
 
 ## Čeka
 - Zaključavanje termina: na produkciji od 29. 12. (odobrio vlasnik). Nije ručno isprobano na test API-ju; SQL testovi utrka na deploy runneru se preskaču.
-- Pridruživanje pod zaključavanjem: na testu, na produkciju uz odobrenje vlasnika.
-- Popisano, nije popravljeno: krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus (prijedlog čeka vlasnika).
+- Krediti bez pregaživanja i minusa: na testu; na produkciju uz odobrenje vlasnika. Web prevodi grešku 1306; kako je prikazuju iOS i Android, nije provjereno.
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).
 - Google Play: novi podaci za prijavu recenzenata (demo trener i klijent umjesto superadmina) na pregledu kod Googlea.
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).

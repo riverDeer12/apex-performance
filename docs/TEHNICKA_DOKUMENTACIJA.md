@@ -304,7 +304,7 @@ greške: `{ statusCode: 429, message, errors: { generalErrors: ["1500"] } }`.
 | 1000–1099 validacija | `1000` Required, `1001` NotValid, `1002` DuplicatesNotAllowed, `1003` PasswordTooShort (nova lozinka kraća od 8 znakova) |
 | 1100–1199 auth | `1100` NotAuthorized, `1101` UnauthorizedAction, `1102` WrongUserNameOrPassword, `1103` NotApproved, `1104` RolesNotProvided |
 | 1200–1299 nije pronađeno / stanje | `1200` NotFound, `1201` AlreadyChanged, `1202` UserNotFound |
-| 1300–1399 konflikt | `1300` AlreadyExists, `1301` UsernameAlreadyExists, `1302` EmailAlreadyExists, `1303` OutOfStock, `1304` PromoCodeInvalid, `1305` PromoCodeNotApplicable |
+| 1300–1399 konflikt | `1300` AlreadyExists, `1301` UsernameAlreadyExists, `1302` EmailAlreadyExists, `1303` OutOfStock, `1304` PromoCodeInvalid, `1305` PromoCodeNotApplicable, `1306` NotEnoughCredits |
 | 1400–1499 sustav | `1400` SavingError, `1401` ErrorSendingEmail |
 | 1500–1599 limiti | `1500` TooManyRequests |
 
@@ -400,7 +400,11 @@ odbijaju miješanje (`NotValid`). Postojeće dodjele i termini se ne mijenjaju, 
 
 **Krediti (paket treninga)**: `Client.Credits` je broj preostalih treninga. Postavlja ga
 administrator/trener kroz `PUT api/clients/{id}`; odobravanje termina skida 1 kredit po klijentu
-(`ClientService.RemoveClientsCredits`). Pri 1 preostalom kreditu šalje se e-mail
+(`ClientService.RemoveClientsCredits`). Krediti nikad ne idu ispod nule: skidanje više kredita nego što klijent ima
+ne mijenja ništa i vraća `1306` NotEnoughCredits (npr. odobravanje termina ili pridruživanje klijentu bez kredita).
+Promjena se računa od stanja u bazi u trenutku promjene, pod zaključavanjem klijenta (vidi `AppointmentLock`), pa se
+dvije istovremene promjene istog klijenta (preko dva termina, ili rasporeda i otkazivanja) ne pregaze. Ručno
+postavljanje kredita (`PUT api/clients/{id}`) i dalje postavlja zadanu vrijednost bez zaključavanja. Pri 1 preostalom kreditu šalje se e-mail
 `LowCreditsAlertEmail` (`ClientService.NotifyLowCredits`, nakon spremanja odnosno commita), pri 0 `NoCreditsEmail`, uz push `package_reminder` (`PackageReminderJob`).
 `ClientPackage` računa "odrađeno ovaj mjesec" za početni ekran aplikacija.
 
@@ -619,9 +623,10 @@ zahtjev za već otkazan termin označi se odobrenim bez povrata, pokretanje otka
 zahtjev se više ne može odbiti. Zahtjev za pridruživanje odobren dvaput (i preko `join` i preko
 `appointment-requests/approve`) upiše klijenta jednom i naplati jedan kredit, drugo odobrenje vraća
 `AlreadyChanged`; odbijeni zahtjev za pridruživanje ne može se naknadno odobriti. Na bazi koja nije relacijska (InMemory u testima) nema transakcije ni
-zaključavanja. Ostali tokovi koji mijenjaju kredite
-(kreiranje termina, generiranje rasporeda) ne koriste ovo zaključavanje. Lock štiti samo jedan termin: krediti
-istog klijenta mijenjani istovremeno preko dva različita termina i dalje se mogu pregaziti.
+zaključavanja. Uz termin se zaključavaju i njegovi
+klijenti (i oni sa zahtjevom za taj termin), nakon termina, po redu ID-a i prije transakcije; kreiranje termina i
+generiranje rasporeda zaključavaju samo klijente (`BeginForClientsAsync`). Tako se krediti istog klijenta ne
+pregaze ni kad se istovremeno mijenjaju preko dva različita termina.
 
 **AppointmentStatuses, AppointmentTypes, AppointmentLocations**:
 
@@ -1339,7 +1344,7 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `PasswordHashingTests.cs` | PBKDF2 hash sa solju (stane u stupac), prepoznavanje starog SHA-512 hasha i prelazak na novi pri prijavi, pogrešna lozinka ne mijenja hash, žig linka se mijenja s novim hashem; najmanje 8 znakova (`1003`) u `CreateUserValidator` i `ResetPasswordValidator` |
 | `NutritionAccessTests.cs` | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata samo za SA, Admin i Coach |
 | `CancelationRequestCreditsTests.cs` | Odobrenje zahtjeva za otkazivanje vraća samo uzete kredite i ništa za već otkazan ili odbijen termin (InMemory) |
-| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje zahtjeva dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje – kredit vraćen točno jednom; pokretanje i otkazivanje te odobrenje i otkazivanje istovremeno, za oba redoslijeda spremanja (konačni status i krediti; nakon pokretanja i otkazivanja ponovno otkazivanje ne vraća kredit); odobreni zahtjev se ne može odbiti; neuspjela naplata kredita ne šalje e-mail o niskom stanju, a uspješna ga šalje jednom; pridruživanje odobreno dvaput istovremeno upiše klijenta jednom; odbijeni zahtjev za pridruživanje se ne odobrava; neuspjela naplata pri pridruživanju ne upisuje klijenta; `DeclineExpiredRequestsJob` ne odbija termin ni zahtjev za otkazivanje odobren u međuvremenu; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Odbijanje termina (`decline`) nema vlastiti test utrke. Bez `APEX_TEST_SQLSERVER` preskočeno |
+| `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje zahtjeva dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje – kredit vraćen točno jednom; pokretanje i otkazivanje te odobrenje i otkazivanje istovremeno, za oba redoslijeda spremanja (konačni status i krediti; nakon pokretanja i otkazivanja ponovno otkazivanje ne vraća kredit); odobreni zahtjev se ne može odbiti; neuspjela naplata kredita ne šalje e-mail o niskom stanju, a uspješna ga šalje jednom; pridruživanje odobreno dvaput istovremeno upiše klijenta jednom; odbijeni zahtjev za pridruživanje se ne odobrava; neuspjela naplata pri pridruživanju ne upisuje klijenta; dva termina istog klijenta odobrena istovremeno skinu oba kredita; zadnji kredit tražen dvaput istovremeno skine se jednom, drugo odobrenje dobije `1306`; odobrenje klijentu bez kredita se odbija; `DeclineExpiredRequestsJob` ne odbija termin ni zahtjev za otkazivanje odobren u međuvremenu; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Odbijanje termina (`decline`) nema vlastiti test utrke. Bez `APEX_TEST_SQLSERVER` preskočeno |
 | `ShopInternalRulesTests.cs` | `ShopPromo` (`Normalize`, `UnitDiscount` postotak/iznos, zaokruživanje, kod za neke proizvode, `ClientUnitDiscount`), `ShopVisitPaths` (`Normalize`, `IsEvent`), `ShopOrders` (`DiscountLabel`, `ToResponse`) |
 
 Pokretanje iz korijena repozitorija:
