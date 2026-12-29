@@ -54,6 +54,11 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
             return;
         }
 
+        // A join request: the request's status, the new client and their credit in one transaction,
+        // under the appointment's lock and decided on what is read after it (see AppointmentLock).
+        await using var transaction =
+            await AppointmentLock.BeginAsync(_context, target.AppointmentId, cancellationToken);
+
         var appointmentRequest = await _context.AppointmentRequests
             .Include(appointmentRequest => appointmentRequest.AppointmentRequestStatus)
             .Include(appointmentRequest => appointmentRequest.AppointmentRequestType)
@@ -76,6 +81,10 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
         if (requestStatus.Name == approvedStatus.Name)
             ThrowError(ErrorCodes.AlreadyChanged);
 
+        // A declined join request stays declined: approving it later would add the client anyway.
+        if (requestStatus.Name == BusinessStatuses.Declined)
+            ThrowError(ErrorCodes.AlreadyChanged);
+
         appointmentRequest.AppointmentRequestStatus = approvedStatus;
 
         _context.AppointmentRequests.Update(appointmentRequest);
@@ -95,18 +104,30 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
         if (appointment is null)
             ThrowError(ErrorCodes.NotFound);
 
+        var lowCreditClients = new List<Client>();
+
         switch (appointmentRequest.AppointmentRequestType.Name)
         {
             case BusinessActions.JoinRequest:
-                await JoinClientToAppointment(appointment, appointmentRequest.Client, cancellationToken);
+                lowCreditClients =
+                    await JoinClientToAppointment(appointment, appointmentRequest.Client, cancellationToken);
                 break;
         }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        // Notices only once the change is committed.
+        _clientService.NotifyLowCredits(lowCreditClients);
+
+        // Usually already scheduled; the reminder goes to all clients the appointment has then.
+        AppointmentReminderJob.Schedule(appointment.Id, appointment.AppointmentStatus.Name, appointment.StartTime,
+            Logger);
 
         await SendAsync(new ApproveAppointmentResponse(appointmentRequest.Id, true),
             cancellation: cancellationToken);
     }
 
-    private async Task JoinClientToAppointment(Appointment appointment, Client client,
+    private async Task<List<Client>> JoinClientToAppointment(Appointment appointment, Client client,
         CancellationToken cancellationToken)
     {
         var clientAppointment = new ClientAppointment
@@ -128,13 +149,7 @@ public class ApproveAppointmentRequestEndpoint : EndpointWithoutRequest<ApproveA
         
         var clients = new List<Client>{client};
 
-        var lowCreditClients = await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
-
-        _clientService.NotifyLowCredits(lowCreditClients);
-
-        // Usually already scheduled; the reminder goes to all clients the appointment has then.
-        AppointmentReminderJob.Schedule(appointment.Id, appointment.AppointmentStatus.Name, appointment.StartTime,
-            Logger);
+        return await _clientService.RemoveClientsCredits(clients, 1, cancellationToken);
     }
 
     /// <summary>

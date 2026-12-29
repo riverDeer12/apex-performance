@@ -88,6 +88,8 @@ public sealed class RaceDatabase : IDisposable
 
         context.AppointmentRequestTypes.Add(new AppointmentRequestType
             { Id = Guid.NewGuid(), Name = BusinessActions.CancelationRequest, Description = "" });
+        context.AppointmentRequestTypes.Add(new AppointmentRequestType
+            { Id = Guid.NewGuid(), Name = BusinessActions.JoinRequest, Description = "" });
         context.AppointmentTypes.Add(new AppointmentType { Id = Guid.NewGuid(), Name = "Personal", Description = "" });
 
         var staff = User.Init("race-admin", "test-password", "race-admin@example.com");
@@ -315,7 +317,8 @@ public class AppointmentConcurrencyTests
             Id = Guid.NewGuid(),
             Client = client,
             Appointment = appointment,
-            AppointmentRequestType = context.AppointmentRequestTypes.Single(),
+            AppointmentRequestType =
+                context.AppointmentRequestTypes.Single(x => x.Name == BusinessActions.CancelationRequest),
             AppointmentRequestStatus =
                 context.AppointmentRequestStatuses.Single(x => x.Name == BusinessStatuses.Pending),
             Comment = "Ne mogu doći."
@@ -422,6 +425,68 @@ public class AppointmentConcurrencyTests
             return base.SavingChangesAsync(eventData, result, cancellationToken);
         }
     }
+
+    private sealed record SeededJoin(Guid AppointmentId, Guid JoinerId, Guid RequestId);
+
+    /// <summary>An approved appointment with one client, and another client asking to join it.</summary>
+    private SeededJoin SeedJoin(int credits, string requestStatus = BusinessStatuses.Pending)
+    {
+        var seeded = Seed(credits: 10);
+        using var context = _db.Create();
+
+        var user = User.Init($"race-joiner-{Guid.NewGuid():N}", "test-password", "joiner@example.com");
+        user.Id = Guid.NewGuid();
+
+        var joiner = new Client
+        {
+            Id = Guid.NewGuid(), UserId = user.Id, FirstName = "Iva", LastName = "Kovač",
+            Email = "iva@example.com", Phone = "", Credits = credits
+        };
+
+        var request = new AppointmentRequest
+        {
+            Id = Guid.NewGuid(),
+            Client = joiner,
+            Appointment = context.Appointments.Single(x => x.Id == seeded.AppointmentId),
+            AppointmentRequestType =
+                context.AppointmentRequestTypes.Single(x => x.Name == BusinessActions.JoinRequest),
+            AppointmentRequestStatus = context.AppointmentRequestStatuses.Single(x => x.Name == requestStatus),
+            Comment = "Mogu li se pridružiti?"
+        };
+
+        context.Users.Add(user);
+        context.AddRange(joiner, request);
+        context.SaveChanges();
+
+        return new SeededJoin(seeded.AppointmentId, joiner.Id, request.Id);
+    }
+
+    private (int Credits, int Joined, string RequestStatus) ReadJoin(SeededJoin seeded)
+    {
+        using var context = _db.Create();
+        return (
+            context.Clients.Single(x => x.Id == seeded.JoinerId).Credits,
+            context.ClientAppointments.Count(x => x.ClientId == seeded.JoinerId && x.AppointmentId == seeded.AppointmentId),
+            context.AppointmentRequests.Where(x => x.Id == seeded.RequestId)
+                .Select(x => x.AppointmentRequestStatus.Name).Single());
+    }
+
+    private Func<Task> Join(Guid requestId, IInterceptor interceptor, IClientService? clientService = null)
+        => async () =>
+        {
+            await using var context = _db.Create(interceptor);
+            var endpoint = Factory.Create<JoinAppointmentEndpoint>(Http(requestId), Email(), context,
+                clientService ?? new ClientService(context, Email()));
+            await endpoint.HandleAsync(CancellationToken.None);
+        };
+
+    private Func<Task> ApproveJoinRequest(Guid requestId, IInterceptor interceptor) => async () =>
+    {
+        await using var context = _db.Create(interceptor);
+        var endpoint = Factory.Create<ApproveAppointmentRequestEndpoint>(Http(requestId), context,
+            new ClientService(context, Email()));
+        await endpoint.HandleAsync(CancellationToken.None);
+    };
 
     private static bool _warm;
 
@@ -777,5 +842,64 @@ public class AppointmentConcurrencyTests
         Assert.Equal(BusinessStatuses.Approved, status);
         Assert.Equal(1, credits);
         Assert.Single(recorder.Calls, call => call.Method == nameof(IEmailService.SendLowCreditsAlertEmail));
+    }
+
+    /// <summary>
+    /// The same join request approved at once through both endpoints that approve it. The client
+    /// joins once and pays one credit; the other approval is told it is already changed. Before,
+    /// the other one failed on the database's key (the client's row was there twice) after
+    /// approve saved the request on its own.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Join_request_approved_twice_at_once_joins_the_client_once()
+    {
+        await WarmUp();
+        var seeded = SeedJoin(credits: 4);
+        using var barrier = new Barrier(2);
+
+        var errors = await Race(
+            Join(seeded.RequestId, new MeetBeforeAppointmentSave(barrier)),
+            ApproveJoinRequest(seeded.RequestId, new MeetBeforeAppointmentSave(barrier)));
+
+        var (credits, joined, status) = ReadJoin(seeded);
+
+        Assert.True(joined == 1 && credits == 3 && status == BusinessStatuses.Approved,
+            $"joined {joined}, credits {credits}, request {status}; expected joined once, 3 credits, Approved. " +
+            $"Sides: {Describe(errors)}");
+        Assert.Single(errors, e => e is null);
+        Assert.Single(errors, IsAlreadyChanged);
+    }
+
+    [SqlServerFact]
+    public async Task Declined_join_request_is_not_approved_afterwards()
+    {
+        await WarmUp();
+        var seeded = SeedJoin(credits: 4, BusinessStatuses.Declined);
+        using var alone = new Barrier(1);
+
+        var errors = await Race(ApproveJoinRequest(seeded.RequestId, new MeetBeforeAppointmentSave(alone)));
+
+        var (credits, joined, status) = ReadJoin(seeded);
+
+        Assert.True(IsAlreadyChanged(errors[0]), Describe(errors));
+        Assert.Equal((4, 0, BusinessStatuses.Declined), (credits, joined, status));
+    }
+
+    /// <summary>When taking the credit fails, the client is not joined and the request stays pending.</summary>
+    [SqlServerFact]
+    public async Task Failing_credit_charge_on_join_leaves_the_client_out_and_the_request_pending()
+    {
+        await WarmUp();
+        var seeded = SeedJoin(credits: 4);
+        var (failingClientService, recorder) = RecordingProxy<IClientService>.Create();
+        recorder.Throw = new InvalidOperationException("Credits not saved (test).");
+        using var alone = new Barrier(1);
+
+        var errors = await Race(Join(seeded.RequestId, new MeetBeforeAppointmentSave(alone), failingClientService));
+
+        var (credits, joined, status) = ReadJoin(seeded);
+
+        Assert.NotNull(errors[0]);
+        Assert.Equal((4, 0, BusinessStatuses.Pending), (credits, joined, status));
     }
 }
