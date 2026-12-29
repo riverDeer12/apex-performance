@@ -30,7 +30,8 @@ public interface IClientService
     void NotifyLowCredits(List<Client> lowCreditClients);
     
     /// <summary>
-    /// Get clients by appointment id parameter.
+    /// The clients on the appointment (its ClientAppointments), without deleted clients. Also works
+    /// for a soft-deleted appointment: its ClientAppointments stay.
     /// </summary>
     /// <param name="appointmentId">ID of selected appointment.</param>
     /// <param name="cancellationToken">Value of a cancellation token.</param>
