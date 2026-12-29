@@ -10,6 +10,7 @@ using ApexPerformance.API.Features.FunctionalMovementScreens;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Utilities;
 using FastEndpoints;
+using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -47,7 +48,7 @@ public class StaffAccessTests
             Fake<IEmailService>(), Fake<INotificationService>()),
         "progress appointment" => Factory.Create<ProgressAppointmentEndpoint>(NoContext),
         "delete appointment" => Factory.Create<DeleteAppointmentEndpoint>(NoContext, Fake<IClientService>(),
-            Fake<IAppointmentService>()),
+            Fake<IBackgroundJobClient>()),
         "create body measurement" => Factory.Create<CreateBodyMeasurementEndpoint>(NoContext,
             Fake<INotificationService>()),
         "update body measurement" => Factory.Create<UpdateBodyMeasurementEndpoint>(NoContext),

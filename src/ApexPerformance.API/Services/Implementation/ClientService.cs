@@ -104,7 +104,7 @@ public class ClientService : IClientService
     {
         var clientsIds = await _context.ClientAppointments
             .Where(x => x.AppointmentId == appointmentId)
-            .Select(x => x.AppointmentId)
+            .Select(x => x.ClientId)
             .ToListAsync(cancellationToken: cancellationToken);
 
         return await _context.Clients.Where(x => clientsIds
