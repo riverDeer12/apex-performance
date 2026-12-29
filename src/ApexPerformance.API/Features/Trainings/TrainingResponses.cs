@@ -50,7 +50,9 @@ public record TrainingResponse(
     // Shared by the trainings of clients training at the same time (null on its own).
     Guid? SessionId = null,
     // Who created, started, ended and completed it (since 23.12.2026; null in answers that don't load it).
-    TrainingSignatureResponse? Signature = null
+    TrainingSignatureResponse? Signature = null,
+    // What saving it did to the client's credits (since 29.12.2026; only in the answer of POST api/trainings).
+    TrainingCreditResponse? Credit = null
 );
 
 // Source: where the client's phone read it (HeartRateSources), shown to the coach.

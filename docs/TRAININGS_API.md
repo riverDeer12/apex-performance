@@ -43,6 +43,33 @@ repetitions (e.g. a plank): `value` is the longest such set in seconds (show it 
 that set (0 without weight). These held sets don't count for `MaxWeight` and `EstimatedOneRepMax`; sets with
 repetitions count for them whether or not they have a duration.
 
+## Credits: a saved training takes one (since 29.12.2026)
+
+A training the staff saves for a client with individual trainings (`PrivateCoaching`) takes one of the client's
+credits, so the coach no longer lowers the credits by hand after entering it. `POST /trainings` answers with
+`credit` (other training answers have `credit: null`):
+
+```json
+"credit": { "outcome": "Taken", "creditsLeft": 4 }
+```
+
+| `outcome` | Meaning | App shows (after saving) |
+|---|---|---|
+| `Taken` | One credit taken | "Klijentu je skinut 1 kredit (ostalo: 4)." |
+| `AppointmentCharged` | The client had an approved or started appointment that day: its credit was taken when it was approved | "Kredit nije skinut: klijent je danas imao odobren termin." |
+| `AlreadyTakenToday` | Another training that day already took a credit (at most one a day, Croatian time) | "Kredit nije skinut: danas je već skinut za drugi trening." |
+| `NoCredits` | The client has no credits: the training is saved, no credit taken (credits never go below zero) | warning: "Klijent nema kredita: trening je spremljen, kredit nije skinut." |
+| `NotUsed` | Online coaching, membership or a coach's own client profile; `creditsLeft` is null | nothing |
+
+- A session saves one training per client: show one message for the session, e.g. "Skinut kredit: Ana (ostalo 4),
+  Marko (ostalo 0)" and a warning for clients with `NoCredits`.
+- Trainings saved in the background (the apps' auto-save) also take the credit; deleting a training gives its credit
+  back. `DELETE /trainings/{id}` answers `{ "id": "…", "creditReturned": true }`; the apps may say "Klijentu je
+  vraćen 1 kredit.".
+- Import of a coach's own trainings and trainings from other devices (Apple Health, Health Connect) take nothing.
+- Approving an appointment doesn't look at trainings: an appointment approved after a training of the same day is
+  charged separately. Changing a training's date doesn't change credits.
+
 ## Sessions: clients training at the same time
 
 The apps' session form makes one training per client, all with one time. They share `sessionId` (a Guid the app

@@ -400,7 +400,16 @@ odbijaju miješanje (`NotValid`). Postojeće dodjele i termini se ne mijenjaju, 
 
 **Krediti (paket treninga)**: `Client.Credits` je broj preostalih treninga. Postavlja ga
 administrator/trener kroz `PUT api/clients/{id}`; odobravanje termina skida 1 kredit po klijentu
-(`ClientService.RemoveClientsCredits`). Krediti nikad ne idu ispod nule: skidanje više kredita nego što klijent ima
+(`ClientService.RemoveClientsCredits`). Od 29. 12. 2026. i trening koji osoblje spremi (`POST api/trainings`) skida
+1 kredit klijentu s individualnim treninzima (`Features/Trainings/TrainingCredits.cs`, na zahtjev trenera: da ne mora
+nakon upisa treninga ručno smanjivati kredite). Najviše jedan kredit po klijentu na dan (hrvatsko vrijeme): ništa ako
+je klijent tog dana imao odobren ili pokrenut termin (kredit je skinut pri odobravanju) ili ako je drugi trening tog
+dana već skinuo kredit; klijent bez kredita dobije spremljen trening bez skidanja (ishod `NoCredits`, nikad u minus);
+online coaching, membership i trener kao klijent se ne diraju. Trening pamti `CreditTaken`, a brisanje
+(`DELETE api/trainings/{id}`) vraća taj kredit. Odluka i skidanje su pod zaključavanjem klijenta (isto kao odobravanje
+termina), u transakciji spremanja treninga. Uvoz treninga (`api/trainings/import`) i treninzi s drugih uređaja ne
+skidaju kredit. Termin odobren tek nakon upisa treninga istog dana naplaćuje se zasebno (odobravanje ne gleda treninge),
+kao ni izmjena datuma treninga ne mijenja kredite. Krediti nikad ne idu ispod nule: skidanje više kredita nego što klijent ima
 ne mijenja ništa i vraća `1306` NotEnoughCredits (npr. odobravanje termina ili pridruživanje klijentu bez kredita).
 Promjena se računa od stanja u bazi u trenutku promjene, pod zaključavanjem klijenta (vidi `AppointmentLock`), pa se
 dvije istovremene promjene istog klijenta (preko dva termina, ili rasporeda i otkazivanja) ne pregaze. Ručno
@@ -447,7 +456,7 @@ preskočeni dobivaju uobičajeni e-mail i push o kreditima.
 | `Workout` | `Name`, `Description`, `ThumbnailUrl`, `VideoUrl`, `Muscles`, `SecondaryMuscles`, `IsTimed`, `PaceType`, `Category` | N–N `WorkoutType` (`WorkoutWorkoutType`) |
 | `WorkoutType` (šifrarnik) | `Name`, `Description` | |
 | `FavoriteWorkout` | `UserId`, `WorkoutId` | omiljene vježbe po korisniku |
-| `Training` | `Name`, `Date`, `Note`, `IsCompleted`, `CompletedAt`, `StartedAt`, `EndedAt`, `HeartRateMin/Max/Average`, `HeartRateSource`, `SessionId` | N–1 `Client`, 1–N `TrainingExercise` |
+| `Training` | `Name`, `Date`, `Note`, `IsCompleted`, `CompletedAt`, `StartedAt`, `EndedAt`, `HeartRateMin/Max/Average`, `HeartRateSource`, `SessionId`, `CreditTaken` (spremanje je skinulo kredit, vidi Krediti) | N–1 `Client`, 1–N `TrainingExercise` |
 | `TrainingExercise` | `WorkoutId`, `Order`, `Note`, `IsSupersetWithPrevious` | 1–N `TrainingExerciseSet` |
 | `TrainingExerciseSet` | `Order`, `Reps`, `Weight`, `IsDropSet`, `DurationSeconds`, `DistanceMeters` | |
 | `TrainingTemplate` (+ `TrainingTemplateExercise`, `TrainingTemplateExerciseSet`) | ista struktura kao trening | dodjeljuje se klijentima |
@@ -522,8 +531,10 @@ neuspjelo otvaranje Stripe sesije otkazuju narudžbu i time oslobađaju komade.
 ### 3.11 Migracije
 
 - EF Core migracije su u `Database/Migrations` (prva `20250627082856_Init00`, zadnja u vrijeme
-  pisanja `20261223215746_Training signature` (na `Trainings` dodaje prazne stupce `StartedBy`, `EndedBy` i
-  `CompletedBy`, id korisnika koji je trening pokrenuo, završio i označio odrađenim; postojeći treninzi ostaju bez njih);
+  pisanja `20261229182102_Training credit taken` (na `Trainings` dodaje stupac `CreditTaken` bit, `false` za sve
+  postojeće treninge; `Down` ga briše); prije nje `20261223215746_Training signature` (na `Trainings` dodaje prazne
+  stupce `StartedBy`, `EndedBy` i `CompletedBy`, id korisnika koji je trening pokrenuo, završio i označio odrađenim;
+  postojeći treninzi ostaju bez njih);
   snapshot `ApexPerformanceContextModelSnapshot`).
   Jedna stara migracija (`20250828165828_RemovedCoachManyToMany00`) je isključena iz kompilacije u
   csproju.
@@ -1019,8 +1030,8 @@ Activity i podsjetnik za završetak. Vidi `docs/TRAININGS_API.md` i `docs/TRAINI
 |---|---|---|
 | GET | `api/trainings` | prijavljen |
 | GET | `api/trainings/{id}/session` | prijavljen |
-| POST | `api/trainings` | SA, Admin, Coach – s `sessionId` samo trener tog klijenta (`1101`); push klijentu samo uz `notifyClient: true` |
-| PUT / DELETE | `api/trainings/{id}` | SA, Admin, Coach – dodavanje u sesiju (novi `sessionId`) samo trener tog klijenta |
+| POST | `api/trainings` | SA, Admin, Coach – s `sessionId` samo trener tog klijenta (`1101`); push klijentu samo uz `notifyClient: true`; skida 1 kredit (`credit` u odgovoru, vidi Krediti) |
+| PUT / DELETE | `api/trainings/{id}` | SA, Admin, Coach – dodavanje u sesiju (novi `sessionId`) samo trener tog klijenta; DELETE vraća kredit koji je trening skinuo (`creditReturned`) |
 | PUT | `api/trainings/{id}/completion` | SA, Admin, Coach |
 | PUT | `api/trainings/{id}/times` | SA, Admin, Coach – samo trener tog klijenta (`TrainingAccess.IsCoachOfClient`), inače 400 s kodom `1101` |
 | PUT | `api/trainings/{id}/heart-rate` | Client |
@@ -1340,6 +1351,8 @@ samo na serveru) opisano je u **`docs/SERVER_SETUP.md`**.
 | `RecordingProxy.cs` | Pomoćna klasa: lažna implementacija bilo kojeg sučelja (npr. `IEmailService`) bez mock paketa |
 | `PasswordHashingTests.cs` | PBKDF2 hash sa solju (stane u stupac), prepoznavanje starog SHA-512 hasha i prelazak na novi pri prijavi, pogrešna lozinka ne mijenja hash, žig linka se mijenja s novim hashem; najmanje 8 znakova (`1003`) u `CreateUserValidator` i `ResetPasswordValidator` |
 | `NutritionAccessTests.cs` | Dodavanje i uređivanje namirnica, mjernih jedinica i recepata samo za SA, Admin i Coach |
+| `TrainingCreditsTests.cs` | Koji trening skida kredit (plan, trener kao klijent, bez kredita, naplaćen termin, već skinut taj dan) i hrvatski dan (ponoć UTC, promjena vremena) |
+| `TrainingCreditConcurrencyTests.cs` | Na pravom SQL Serveru: trening skine 1 kredit i vrati koliko je ostalo; ništa na dan odobrenog ili pokrenutog termina (na čekanju, otkazan, odbijen i termin drugog dana ne smetaju); drugi trening istog dana ništa, sljedeći dan opet; bez kredita trening spremljen, kredit ne; online coaching, membership i trener kao klijent netaknuti; e-mail o niskom stanju jednom; brisanje vraća samo skinut kredit; dva spremanja odjednom skinu jedan kredit, dva brisanja odjednom vrate jedan (oba padaju bez zaključavanja). Bez `APEX_TEST_SQLSERVER` preskočeno |
 | `CancelationRequestCreditsTests.cs` | Odobrenje zahtjeva za otkazivanje vraća samo uzete kredite i ništa za već otkazan ili odbijen termin (InMemory) |
 | `AppointmentConcurrencyTests.cs` | Na pravom SQL Serveru, svaka strana sa svojim DbContextom: isto odobrenje zahtjeva dvaput istovremeno, dva zahtjeva za otkazivanje istog termina, odobrenje zahtjeva i izravno otkazivanje – kredit vraćen točno jednom; pokretanje i otkazivanje te odobrenje i otkazivanje istovremeno, za oba redoslijeda spremanja (konačni status i krediti; nakon pokretanja i otkazivanja ponovno otkazivanje ne vraća kredit); odobreni zahtjev se ne može odbiti; neuspjela naplata kredita ne šalje e-mail o niskom stanju, a uspješna ga šalje jednom; pridruživanje odobreno dvaput istovremeno upiše klijenta jednom; odbijeni zahtjev za pridruživanje se ne odobrava; neuspjela naplata pri pridruživanju ne upisuje klijenta; dva termina istog klijenta odobrena istovremeno skinu oba kredita; zadnji kredit tražen dvaput istovremeno skine se jednom, drugo odobrenje dobije `1306`; odobrenje klijentu bez kredita se odbija; `DeclineExpiredRequestsJob` ne odbija termin ni zahtjev za otkazivanje odobren u međuvremenu; pad povrata kredita vraća zahtjev i termin kakvi su bili; audit log zapisan. Odbijanje termina (`decline`) nema vlastiti test utrke. Bez `APEX_TEST_SQLSERVER` preskočeno |
 | `ShopInternalRulesTests.cs` | `ShopPromo` (`Normalize`, `UnitDiscount` postotak/iznos, zaokruživanje, kod za neke proizvode, `ClientUnitDiscount`), `ShopVisitPaths` (`Normalize`, `IsEvent`), `ShopOrders` (`DiscountLabel`, `ToResponse`) |

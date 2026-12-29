@@ -2978,6 +2978,9 @@ namespace ApexPerformance.API.Database.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("CreditTaken")
+                        .HasColumnType("bit");
+
                     b.Property<DateTimeOffset>("Date")
                         .HasColumnType("datetimeoffset");
 
