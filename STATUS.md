@@ -5,20 +5,21 @@
 - **Projekt:** Apex Performance – API (backend)
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
-- **Verzija:** production 29. 12. 2026.; test ima i potpis starijih treninga (8500552) i kredite bez minusa
+- **Verzija:** production 29. 12. 2026.; test ima i potpis starijih treninga (8500552) i skidanje kredita treningom
 - **Zadnje ažurirano:** 2026-12-29
 
 ## Zadnje isporučeno
-- 2026-12-29 Krediti: računaju se od stanja u bazi pod zaključavanjem klijenta (ne pregaze se preko dva termina) i nikad ne idu u minus (greška 1306) (na testu)
+- 2026-12-29 Trening koji trener spremi skida 1 kredit (najviše jedan na dan, ne na dan odobrenog termina, nikad u minus), brisanje ga vraća; migracija CreditTaken (na testu)
+- 2026-12-29 Krediti: računaju se od stanja u bazi pod zaključavanjem klijenta (ne pregaze se preko dva termina) i nikad ne idu u minus (greška 1306) (na produkciji)
 - 2026-12-29 Pridruživanje terminu (join i odobrenje zahtjeva) pod zaključavanjem termina u jednoj transakciji; odbijeni zahtjev za pridruživanje ne može se odobriti (na produkciji)
 - 2026-12-28 Termini: otkazivanje, odbijanje, odobravanje, pokretanje, odgovor na zahtjev za otkazivanje i posao isteklih zahtjeva rade pod zaključavanjem termina u jednoj transakciji, obavijest o niskom stanju kredita tek nakon commita; utrke provjerene na lokalnom SQL Serveru (na produkciji od 29. 12.)
 - 2026-12-28 Bruno kolekcija: prijavni podaci i tokeni su tajne varijable okruženja
 - 2026-12-27 Potpis starijih treninga (pokrenuo, završio, označio odrađenim) popunjen iz povijesti tablice Trainings pri pokretanju
-- 2026-12-25 Podsjetnik i Live Activity sesije: „Završi sesiju (N)” (iOS 1.27+ dobiva kategoriju sesije, starije verzije ostaju kao prije)
 
 ## Čeka
+- Trening skida kredit: na testu; za produkciju odobrenje vlasnika (deploy primjenjuje migraciju CreditTaken). Web i aplikacije još ne prikazuju poruku o skinutom kreditu.
+- Greška 1306 (nema dovoljno kredita): prevode je web, iOS 1.28 (TestFlight) i Android 1.59 (testiranje).
 - Zaključavanje termina: na produkciji od 29. 12. (odobrio vlasnik). Nije ručno isprobano na test API-ju; SQL testovi utrka na deploy runneru se preskaču.
-- Krediti bez pregaživanja i minusa: na testu; na produkciju uz odobrenje vlasnika. Web prevodi grešku 1306; kako je prikazuju iOS i Android, nije provjereno.
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).
 - Google Play: novi podaci za prijavu recenzenata (demo trener i klijent umjesto superadmina) na pregledu kod Googlea.
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).

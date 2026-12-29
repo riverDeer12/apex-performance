@@ -3,6 +3,7 @@ using ApexPerformance.API.Constants;
 using ApexPerformance.API.Database;
 using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Services.Interfaces;
+using ApexPerformance.API.Utilities;
 using FastEndpoints;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -27,13 +28,15 @@ public class CreateTrainingEndpoint : Endpoint<CreateTrainingRequest, TrainingRe
     private readonly ApexPerformanceContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly IPersonalRecordService _personalRecordService;
+    private readonly IClientService _clientService;
 
     public CreateTrainingEndpoint(ApexPerformanceContext context, ICurrentUserService currentUserService,
-        IPersonalRecordService personalRecordService)
+        IPersonalRecordService personalRecordService, IClientService clientService)
     {
         _context = context;
         _currentUserService = currentUserService;
         _personalRecordService = personalRecordService;
+        _clientService = clientService;
     }
 
     public override void Configure()
@@ -75,12 +78,32 @@ public class CreateTrainingEndpoint : Endpoint<CreateTrainingRequest, TrainingRe
             Exercises = TrainingMapper.ToExercises(request.Exercises)
         };
 
+        // The training takes a credit of the client (TrainingCredits): decided and taken under the
+        // client's lock, the same one approving an appointment takes, so a credit isn't taken twice.
+        await using var transaction = await AppointmentLock.BeginForClientsAsync(_context, [client.Id],
+            cancellationToken);
+
+        var creditOutcome = await TrainingCredits.DecideAsync(_context, client, training.Date, cancellationToken);
+
+        training.CreditTaken = creditOutcome == TrainingCreditOutcomes.Taken;
+
         _context.Trainings.Add(training);
 
         var result = await _context.SaveChangesAsync(cancellationToken);
 
         if (result == 0)
             ThrowError(ErrorCodes.SavingError);
+
+        var lowCreditClients = training.CreditTaken
+            ? await _clientService.RemoveClientsCredits([client], 1, cancellationToken)
+            : [];
+
+        await transaction.CommitAsync(cancellationToken);
+
+        _clientService.NotifyLowCredits(lowCreditClients);
+
+        var credit = new TrainingCreditResponse(creditOutcome,
+            creditOutcome == TrainingCreditOutcomes.NotUsed ? null : await CurrentCredits(client, cancellationToken));
 
         await _personalRecordService.RecalculateForClientsAsync([client.Id], cancellationToken);
 
@@ -92,8 +115,15 @@ public class CreateTrainingEndpoint : Endpoint<CreateTrainingRequest, TrainingRe
             .Include(x => x.Sets)
             .LoadAsync(cancellationToken);
 
-        await SendAsync(TrainingMapper.ToResponse(training), cancellation: cancellationToken);
+        await SendAsync(TrainingMapper.ToResponse(training) with { Credit = credit },
+            cancellation: cancellationToken);
     }
+
+    private async Task<int> CurrentCredits(Client client, CancellationToken cancellationToken)
+        => _context.Database.IsRelational()
+            ? await _context.Clients.AsNoTracking().Where(x => x.Id == client.Id).Select(x => x.Credits)
+                .FirstAsync(cancellationToken)
+            : client.Credits;
 }
 
 public sealed class CreateTrainingValidator : Validator<CreateTrainingRequest>

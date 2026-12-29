@@ -39,6 +39,8 @@ public class Training : BaseEntity
     // Trainings of clients who train at the same time with the coach (one
     // session, one time) share this id; null for a training on its own.
     public Guid? SessionId { get; set; }
+    // Saving it took one of the client's credits (TrainingCredits), given back when it is deleted.
+    public bool CreditTaken { get; set; }
 
     public required Client Client { get; set; }
     public Guid ClientId { get; set; }
