@@ -488,6 +488,33 @@ public class AppointmentConcurrencyTests
         await endpoint.HandleAsync(CancellationToken.None);
     };
 
+    /// <summary>One client in two pending appointments.</summary>
+    private (Guid First, Guid Second, Guid ClientId) SeedTwoAppointmentsOfOneClient(int credits)
+    {
+        var first = Seed(credits, BusinessStatuses.Pending);
+        var second = Seed(credits: 0, BusinessStatuses.Pending);
+
+        using var context = _db.Create();
+        // The second appointment gets the first one's client instead of its own.
+        context.ClientAppointments.Remove(context.ClientAppointments.Single(x => x.AppointmentId == second.AppointmentId));
+        context.ClientAppointments.Add(new ClientAppointment
+        {
+            ClientId = first.ClientId, AppointmentId = second.AppointmentId,
+            Client = context.Clients.Single(x => x.Id == first.ClientId),
+            Appointment = context.Appointments.Single(x => x.Id == second.AppointmentId)
+        });
+        context.SaveChanges();
+
+        return (first.AppointmentId, second.AppointmentId, first.ClientId);
+    }
+
+    private (int Credits, string First, string Second) ReadTwo((Guid First, Guid Second, Guid ClientId) seeded)
+    {
+        using var context = _db.Create();
+        string Status(Guid id) => context.Appointments.Where(x => x.Id == id).Select(x => x.AppointmentStatus.Name).Single();
+        return (context.Clients.Single(x => x.Id == seeded.ClientId).Credits, Status(seeded.First), Status(seeded.Second));
+    }
+
     private static bool _warm;
 
     /// <summary>
@@ -549,6 +576,11 @@ public class AppointmentConcurrencyTests
 
         return (credits, status, requests);
     }
+
+    /// <summary>ErrorCodes.NotEnoughCredits, written out so these tests also build on code from before it.</summary>
+    private static bool IsNotEnoughCredits(Exception? error)
+        => error is ValidationFailureException failure &&
+           failure.Failures!.Any(x => x.ErrorMessage.Contains("1306"));
 
     private static bool IsAlreadyChanged(Exception? error)
         => error is ValidationFailureException failure &&
@@ -901,5 +933,68 @@ public class AppointmentConcurrencyTests
 
         Assert.NotNull(errors[0]);
         Assert.Equal((4, 0, BusinessStatuses.Pending), (credits, joined, status));
+    }
+
+    /// <summary>
+    /// One client's two appointments approved at once: each has its own appointment lock, but both
+    /// take a credit from the same client. Both credits are taken. Before, each counted from the
+    /// credits it had loaded (5 - 1 = 4 twice), so one credit was lost, or the second save failed.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Two_appointments_of_one_client_approved_at_once_take_both_credits()
+    {
+        await WarmUp();
+        var seeded = SeedTwoAppointmentsOfOneClient(credits: 5);
+        using var barrier = new Barrier(2);
+
+        var errors = await Race(
+            Approve(seeded.First, new MeetBeforeAppointmentSave(barrier), new StrongBox<int>()),
+            Approve(seeded.Second, new MeetBeforeAppointmentSave(barrier), new StrongBox<int>()));
+
+        var (credits, first, second) = ReadTwo(seeded);
+
+        Assert.True(credits == 3 && first == BusinessStatuses.Approved && second == BusinessStatuses.Approved,
+            $"credits {credits}, appointments {first} and {second}; expected 3 credits and both Approved. " +
+            $"Sides: {Describe(errors)}");
+        Assert.All(errors, Assert.Null);
+    }
+
+    /// <summary>
+    /// The client's last credit asked for by two approvals at once: one gets it, the other is refused
+    /// and its appointment stays pending. Credits never go below zero.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Last_credit_asked_for_twice_at_once_is_taken_once_and_never_below_zero()
+    {
+        await WarmUp();
+        var seeded = SeedTwoAppointmentsOfOneClient(credits: 1);
+        using var barrier = new Barrier(2);
+
+        var errors = await Race(
+            Approve(seeded.First, new MeetBeforeAppointmentSave(barrier), new StrongBox<int>()),
+            Approve(seeded.Second, new MeetBeforeAppointmentSave(barrier), new StrongBox<int>()));
+
+        var (credits, first, second) = ReadTwo(seeded);
+
+        Assert.True(credits == 0, $"credits {credits}, appointments {first} and {second}. Sides: {Describe(errors)}");
+        Assert.Single(errors, e => e is null);
+        Assert.Single(errors, IsNotEnoughCredits);
+        Assert.Equal(new[] { BusinessStatuses.Approved, BusinessStatuses.Pending }.Order(), new[] { first, second }.Order());
+    }
+
+    [SqlServerFact]
+    public async Task Approving_for_a_client_without_credits_is_refused_and_changes_nothing()
+    {
+        await WarmUp();
+        var seeded = Seed(credits: 0, BusinessStatuses.Pending);
+        using var alone = new Barrier(1);
+
+        var errors = await Race(Approve(seeded.AppointmentId, new MeetBeforeAppointmentSave(alone), new StrongBox<int>()));
+
+        var (credits, status, _) = Read(seeded);
+
+        Assert.True(IsNotEnoughCredits(errors[0]), Describe(errors));
+        Assert.Equal(0, credits);
+        Assert.Equal(BusinessStatuses.Pending, status);
     }
 }

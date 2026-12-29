@@ -33,6 +33,8 @@ public static class ErrorCodes
     public const string PromoCodeInvalid = "1304";
     // Promo code is not for any product in the cart.
     public const string PromoCodeNotApplicable = "1305";
+    // Taking credits a client does not have: credits never go below zero.
+    public const string NotEnoughCredits = "1306";
 
     // System / Infrastructure (1400–1499)
     public const string SavingError = "1400";
