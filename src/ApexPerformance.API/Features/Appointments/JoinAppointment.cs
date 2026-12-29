@@ -5,6 +5,7 @@ using ApexPerformance.API.Database.Entities;
 using ApexPerformance.API.Services;
 using ApexPerformance.API.Services.Interfaces;
 using ApexPerformance.API.Shared.DataTransferObjects;
+using ApexPerformance.API.Utilities;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -36,6 +37,22 @@ public class JoinAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
         var appointmentRequestId = Route<Guid>("id", isRequired: true);
+
+        // The request's status, the new client and their credit in one transaction, under the lock of
+        // the request's appointment and decided on what is read after it (see AppointmentLock): approving
+        // the same request twice at once (or here and through appointment-requests/approve) added the
+        // client twice and took two credits.
+        var appointmentId = await _context.AppointmentRequests
+            .AsNoTracking()
+            .Where(x => x.Id == appointmentRequestId)
+            .Select(x => (Guid?)x.AppointmentId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (appointmentId is null)
+            ThrowError("Appointment Request is not found.");
+
+        await using var transaction =
+            await AppointmentLock.BeginAsync(_context, appointmentId.Value, cancellationToken);
 
         var appointmentRequest =
             await _context.AppointmentRequests
@@ -100,6 +117,9 @@ public class JoinAppointmentEndpoint : EndpointWithoutRequest<StatusResponse>
         var lowCreditClients =
             await _clientService.RemoveClientsCredits([appointmentRequest.Client], 1, cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
+
+        // Notices only once the change is committed.
         _clientService.NotifyLowCredits(lowCreditClients);
 
         // Usually already scheduled; the reminder goes to all clients the appointment has then.

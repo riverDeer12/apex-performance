@@ -5,20 +5,21 @@
 - **Projekt:** Apex Performance – API (backend)
 - **Klijent:** Apex Performance (fitness studio)
 - **Status:** Aktivan
-- **Verzija:** production = test (23. 12. 2026.)
-- **Zadnje ažurirano:** 2026-12-28
+- **Verzija:** production 29. 12. 2026.; test ima i potpis starijih treninga (8500552) i pridruživanje pod zaključavanjem
+- **Zadnje ažurirano:** 2026-12-29
 
 ## Zadnje isporučeno
-- 2026-12-28 Termini: otkazivanje, odbijanje, odobravanje, pokretanje, odgovor na zahtjev za otkazivanje i posao isteklih zahtjeva rade pod zaključavanjem termina u jednoj transakciji, obavijest o niskom stanju kredita tek nakon commita; utrke provjerene samo na lokalnom SQL Serveru (na testu, čeka odobrenje za produkciju)
-- 2026-12-28 Bruno kolekcija: prijavni podaci i tokeni su tajne varijable okruženja (na testu, čeka pregled vlasnika)
+- 2026-12-29 Pridruživanje terminu (join i odobrenje zahtjeva) pod zaključavanjem termina u jednoj transakciji; odbijeni zahtjev za pridruživanje ne može se odobriti (na testu)
+- 2026-12-28 Termini: otkazivanje, odbijanje, odobravanje, pokretanje, odgovor na zahtjev za otkazivanje i posao isteklih zahtjeva rade pod zaključavanjem termina u jednoj transakciji, obavijest o niskom stanju kredita tek nakon commita; utrke provjerene na lokalnom SQL Serveru (na produkciji od 29. 12.)
+- 2026-12-28 Bruno kolekcija: prijavni podaci i tokeni su tajne varijable okruženja
 - 2026-12-27 Potpis starijih treninga (pokrenuo, završio, označio odrađenim) popunjen iz povijesti tablice Trainings pri pokretanju
 - 2026-12-25 Podsjetnik i Live Activity sesije: „Završi sesiju (N)” (iOS 1.27+ dobiva kategoriju sesije, starije verzije ostaju kao prije)
 - 2026-12-23 Pregled prije generiranja rasporeda (GET next-week/preview); generiranje više ne radi termine iz neaktivnih ponavljajućih termina
-- 2026-12-23 Live Activity: trening pokrenut pa obrisan prije nego što se iPhone javio više ne ostaje na zaključanom zaslonu klijenta
 
 ## Čeka
-- Zaključavanje termina: na testu; na produkciju tek uz izričito odobrenje vlasnika. Nije provjereno ručno na test API-ju ni na deploy runneru (SQL testovi se tamo preskaču).
-- Popisano, nije popravljeno: pridruživanje (JoinRequest) bez zaključavanja; krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus.
+- Zaključavanje termina: na produkciji od 29. 12. (odobrio vlasnik). Nije ručno isprobano na test API-ju; SQL testovi utrka na deploy runneru se preskaču.
+- Pridruživanje pod zaključavanjem: na testu, na produkciju uz odobrenje vlasnika.
+- Popisano, nije popravljeno: krediti istog klijenta preko različitih termina mogu se pregaziti i otići u minus (prijedlog čeka vlasnika).
 - Superadmin se ne koristi u aplikacijama na telefonu: lozinka promijenjena 23. 12.; trenerima osobni računi (na vlasniku).
 - Google Play: novi podaci za prijavu recenzenata (demo trener i klijent umjesto superadmina) na pregledu kod Googlea.
 - Cjenik treninga: e-mail za upozorenja (PriceList:Trainings:AlertEmail) na serveru (na vlasniku).
